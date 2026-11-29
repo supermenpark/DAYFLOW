@@ -240,9 +240,7 @@ class MainActivity : Activity() {
             } else {
                 Toast.makeText(this, "사진을 불러오지 못했어요", Toast.LENGTH_SHORT).show()
             }
-        } else if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null) {
-            Voice.onResult(this, data)
-        }
+        
     }
 
     override fun onRequestPermissionsResult(
