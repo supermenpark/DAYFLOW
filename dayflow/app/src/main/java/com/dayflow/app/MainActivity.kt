@@ -66,7 +66,7 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 77 && resultCode == RESULT_OK && data != null) {
+        if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
             val u: Uri? = data.data
             if (u != null && BgImage.save(this, u)) {
                 recreate()
@@ -76,17 +76,30 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFICATION) {
+            return
+        }
         LocalMusic.onResult(requestCode, grantResults)
     }
 
     override fun onResume() {
         super.onResume()
         if (ready) {
-            show(cur)
+            if (cur == 0) {
+                show(0)
+            }
             WidgetProvider.refresh(this)
-            Weather.refresh(this) { runOnUiThread { if (cur == 0) show(0) } }
+            Weather.refresh(this) {
+                runOnUiThread {
+                    if (cur == 0 && !isFinishing) show(0)
+                }
+            }
         }
     }
 
@@ -287,6 +300,12 @@ class MainActivity : Activity() {
         ).show()
     }
 
+    private fun clearAllDdays() {
+        getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
+        WidgetProvider.refresh(this)
+        show(4)
+    }
+
     private fun pickBirth() {
         DatePickerDialog(
             this,
@@ -326,7 +345,11 @@ class MainActivity : Activity() {
                 .setTitle("날씨 지역 선택")
                 .setItems(Weather.names) { _, which ->
                     Weather.setCity(this, which)
-                    Weather.refresh(this) { runOnUiThread { if (cur == 0) show(0) } }
+                    Weather.refresh(this) {
+                        runOnUiThread {
+                            if (cur == 0 && !isFinishing) show(0)
+                        }
+                    }
                     show(4)
                 }
                 .show()
@@ -340,10 +363,7 @@ class MainActivity : Activity() {
             root.addView(t)
         }
         menuButton(root, "📌 D-day 등록", 2) { addDday() }
-        menuButton(root, "D-day 모두 지우기", 4) {
-            getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
-            show(4)
-        }
+        menuButton(root, "D-day 모두 지우기", 4) { clearAllDdays() }
 
         sectionTitle(root, "백업 (폰을 바꾸거나 앱을 지우기 전에)")
         menuButton(root, "💾 백업 내보내기 (복사 + 공유)", 3) { Backup.export(this) }
@@ -353,14 +373,18 @@ class MainActivity : Activity() {
         menuButton(root, "배너 사진 직접 선택", 0) {
             val i = Intent(Intent.ACTION_GET_CONTENT)
             i.type = "image/*"
-            startActivityForResult(i, 77)
+            startActivityForResult(i, REQ_PICK_BANNER)
         }
         menuButton(root, "직접 고른 사진 지우기 (매일 랜덤 사진으로)", 4) {
             BgImage.clear(this)
             show(4)
         }
 
-        val note = label("운세 점수는 재미로 보는 샘플이에요.\n바탕화면 길게 누르기 → 위젯 → DAYFLOW에서 홈 위젯을 추가할 수 있어요.", 12f, false)
+        val note = label(
+            "운세 점수는 재미로 보는 샘플이에요.\n바탕화면 길게 누르기 → 위젯 → DAYFLOW에서 홈 위젯을 추가할 수 있어요.",
+            12f,
+            false
+        )
         note.setTextColor(Color.parseColor("#8895A7"))
         note.setPadding(0, dp(24), 0, 0)
         root.addView(note)
@@ -389,7 +413,7 @@ class MainActivity : Activity() {
         val crashPrefs = getSharedPreferences("crash", MODE_PRIVATE)
         val crash = crashPrefs.getString("msg", null)
         if (crash != null) {
-            crashPrefs.edit().clear().commit()
+            crashPrefs.edit().clear().apply()
             val tv = TextView(this)
             tv.text = crash
             tv.setPadding(40, 100, 40, 40)
@@ -399,14 +423,14 @@ class MainActivity : Activity() {
         Thread.setDefaultUncaughtExceptionHandler { _, e ->
             val st = e.stackTrace.take(8).joinToString("\n")
             getSharedPreferences("crash", MODE_PRIVATE).edit()
-                .putString("msg", e.toString() + "\n" + st).commit()
+                .putString("msg", e.toString() + "\n" + st).apply()
             android.os.Process.killProcess(android.os.Process.myPid())
         }
 
         Fortune.load(this)
 
         if (Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
         }
 
         val now = Calendar.getInstance()
@@ -442,7 +466,11 @@ class MainActivity : Activity() {
         ready = true
         show(0)
         WidgetProvider.refresh(this)
-        Weather.refresh(this) { runOnUiThread { if (cur == 0) show(0) } }
+        Weather.refresh(this) {
+            runOnUiThread {
+                if (cur == 0 && !isFinishing) show(0)
+            }
+        }
     }
 
     private fun drawMonth() {
@@ -501,5 +529,10 @@ class MainActivity : Activity() {
             }
             gridBox.addView(row)
         }
+    }
+
+    companion object {
+        private const val REQ_NOTIFICATION = 1
+        private const val REQ_PICK_BANNER = 77
     }
 }
