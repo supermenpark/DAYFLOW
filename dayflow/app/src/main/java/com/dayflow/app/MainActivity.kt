@@ -2,7 +2,6 @@ package com.dayflow.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -18,6 +17,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -62,6 +62,123 @@ class MainActivity : Activity() {
         g.setColor(Color.parseColor(color))
         g.cornerRadius = dp(r).toFloat()
         return g
+    }
+
+    private fun daysInMonthOf(y: Int, m: Int): Int {
+        val c = Calendar.getInstance()
+        c.set(Calendar.YEAR, y)
+        c.set(Calendar.MONTH, m - 1)
+        c.set(Calendar.DAY_OF_MONTH, 1)
+        return c.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
+    private fun showScrollDateDialog(
+        title: String,
+        initYear: Int,
+        initMonth: Int,
+        initDay: Int,
+        onPicked: (yy: Int, mm: Int, dd: Int) -> Unit
+    ) {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(dp(12), dp(12), dp(12), dp(4))
+
+        val yearPicker = NumberPicker(this).apply {
+            minValue = 1920
+            maxValue = 2100
+            value = initYear
+            wrapSelectorWheel = false
+        }
+        val monthPicker = NumberPicker(this).apply {
+            minValue = 1
+            maxValue = 12
+            value = initMonth
+            wrapSelectorWheel = true
+        }
+        val dayPicker = NumberPicker(this).apply {
+            minValue = 1
+            maxValue = daysInMonthOf(initYear, initMonth)
+            value = initDay.coerceIn(1, daysInMonthOf(initYear, initMonth))
+            wrapSelectorWheel = true
+        }
+
+        val syncDays = {
+            val maxD = daysInMonthOf(yearPicker.value, monthPicker.value)
+            dayPicker.maxValue = maxD
+            if (dayPicker.value > maxD) {
+                dayPicker.value = maxD
+            }
+        }
+        yearPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
+        monthPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
+
+        row.addView(yearPicker)
+        row.addView(label("년", 15f, true).apply {
+            setTextColor(Color.parseColor("#222222"))
+            setPadding(dp(2), 0, dp(8), 0)
+        })
+        row.addView(monthPicker)
+        row.addView(label("월", 15f, true).apply {
+            setTextColor(Color.parseColor("#222222"))
+            setPadding(dp(2), 0, dp(8), 0)
+        })
+        row.addView(dayPicker)
+        row.addView(label("일", 15f, true).apply {
+            setTextColor(Color.parseColor("#222222"))
+            setPadding(dp(2), 0, 0, 0)
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(row)
+            .setPositiveButton("확인") { _, _ ->
+                onPicked(yearPicker.value, monthPicker.value, dayPicker.value)
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun pickYearMonth() {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(dp(16), dp(12), dp(16), dp(4))
+
+        val yearPicker = NumberPicker(this).apply {
+            minValue = 1970
+            maxValue = 2100
+            value = year
+            wrapSelectorWheel = false
+        }
+        val monthPicker = NumberPicker(this).apply {
+            minValue = 1
+            maxValue = 12
+            value = month
+            wrapSelectorWheel = true
+        }
+
+        row.addView(yearPicker)
+        row.addView(label("년", 16f, true).apply {
+            setTextColor(Color.parseColor("#222222"))
+            setPadding(dp(4), 0, dp(16), 0)
+        })
+        row.addView(monthPicker)
+        row.addView(label("월", 16f, true).apply {
+            setTextColor(Color.parseColor("#222222"))
+            setPadding(dp(4), 0, 0, 0)
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle("연·월 선택")
+            .setView(row)
+            .setPositiveButton("이동") { _, _ ->
+                year = yearPicker.value
+                month = monthPicker.value
+                drawMonth()
+            }
+            .setNegativeButton("취소", null)
+            .show()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -201,6 +318,7 @@ class MainActivity : Activity() {
         monthTitle = label("", 20f, true)
         monthTitle.gravity = Gravity.CENTER
         monthTitle.setTextColor(Color.parseColor("#222222"))
+        monthTitle.setOnClickListener { pickYearMonth() }
         head.addView(monthTitle, wrap())
         val next = label("›", 28f, true)
         next.gravity = Gravity.CENTER
@@ -278,26 +396,27 @@ class MainActivity : Activity() {
 
     private fun addDday() {
         val n = Calendar.getInstance()
-        DatePickerDialog(
-            this,
-            { _, yy, mm, dd ->
-                val e = EditText(this)
-                e.hint = "이름 (예: 여행, 시험)"
-                AlertDialog.Builder(this)
-                    .setTitle("D-day 이름")
-                    .setView(e)
-                    .setPositiveButton("저장") { _, _ ->
-                        val t = e.text.toString().trim()
-                        if (t.isNotEmpty()) {
-                            Extra.ddaySet(this, yy, mm + 1, dd, t)
-                            show(4)
-                        }
+        showScrollDateDialog(
+            "D-day 날짜 선택",
+            n.get(Calendar.YEAR),
+            n.get(Calendar.MONTH) + 1,
+            n.get(Calendar.DAY_OF_MONTH)
+        ) { yy, mm, dd ->
+            val e = EditText(this)
+            e.hint = "이름 (예: 여행, 시험)"
+            AlertDialog.Builder(this)
+                .setTitle("D-day 이름")
+                .setView(e)
+                .setPositiveButton("저장") { _, _ ->
+                    val t = e.text.toString().trim()
+                    if (t.isNotEmpty()) {
+                        Extra.ddaySet(this, yy, mm, dd, t)
+                        show(4)
                     }
-                    .setNegativeButton("취소", null)
-                    .show()
-            },
-            n.get(Calendar.YEAR), n.get(Calendar.MONTH), n.get(Calendar.DAY_OF_MONTH)
-        ).show()
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
     }
 
     private fun clearAllDdays() {
@@ -307,15 +426,11 @@ class MainActivity : Activity() {
     }
 
     private fun pickBirth() {
-        DatePickerDialog(
-            this,
-            { _, yy, mm, dd ->
-                Fortune.setBirth(this, yy, mm + 1, dd)
-                WidgetProvider.refresh(this)
-                show(4)
-            },
-            1990, 0, 1
-        ).show()
+        showScrollDateDialog("생일 선택", 1990, 1, 1) { yy, mm, dd ->
+            Fortune.setBirth(this, yy, mm, dd)
+            WidgetProvider.refresh(this)
+            show(4)
+        }
     }
 
     private fun buildMy(): View {
