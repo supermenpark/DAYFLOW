@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -240,7 +241,15 @@ class MainActivity : Activity() {
             } else {
                 Toast.makeText(this, "사진을 불러오지 못했어요", Toast.LENGTH_SHORT).show()
             }
-        
+        }
+        if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null) {
+            val r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            if (r != null && r.isNotEmpty()) {
+                Toast.makeText(this, Voice.add(this, r[0]), Toast.LENGTH_LONG).show()
+                WidgetProvider.refresh(this)
+                show(cur)
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -270,6 +279,18 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startVoice() {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "예: 내일 오후 3시 치과")
+        try {
+            startActivityForResult(i, REQ_VOICE)
+        } catch (e: Exception) {
+            Toast.makeText(this, "이 폰에서 음성 인식을 쓸 수 없어요", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun banner(): View {
         val box = FrameLayout(this)
         val bgd = BgImage.drawable(this)
@@ -296,51 +317,84 @@ class MainActivity : Activity() {
         return box
     }
 
+    private fun card(): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        c.background = round("#FFFFFF", 18)
+        c.elevation = dp(4).toFloat()
+        c.setPadding(dp(16), dp(14), dp(16), dp(14))
+        return c
+    }
+
+    private fun addCard(root: LinearLayout, v: View, bottom: Int) {
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.setMargins(dp(12), 0, dp(12), dp(bottom))
+        root.addView(v, lp)
+    }
+
     private fun summaryCard(): View {
         val now = Calendar.getInstance()
         val y = now.get(Calendar.YEAR)
         val m = now.get(Calendar.MONTH) + 1
         val d = now.get(Calendar.DAY_OF_MONTH)
-        val card = LinearLayout(this)
-        card.orientation = LinearLayout.HORIZONTAL
-        card.gravity = Gravity.CENTER_VERTICAL
-        card.background = round("#FFFFFF", 18)
-        card.elevation = dp(4).toFloat()
-        card.setPadding(dp(16), dp(14), dp(16), dp(14))
+        val c = card()
+        c.orientation = LinearLayout.HORIZONTAL
+        c.gravity = Gravity.CENTER_VERTICAL
 
         val w = label("☀ 오늘 날씨\n" + Weather.detail(this, y, m, d), 14f, false)
         w.setTextColor(Color.parseColor("#333333"))
-        card.addView(w, wrap())
+        c.addView(w, wrap())
 
         val f = LinearLayout(this)
         f.orientation = LinearLayout.VERTICAL
         f.gravity = Gravity.END
-        val title = if (Fortune.label.isEmpty()) "오늘의 운세(재미용)" else Fortune.label
-        val a = label(title, 13f, false)
+        val a = label(if (Fortune.label.isEmpty()) "오늘의 운세(재미용)" else Fortune.label, 13f, false)
         a.setTextColor(Color.parseColor("#666666"))
         val b = label(Fortune.score(y, m, d, 0).toString() + "점", 24f, true)
         b.setTextColor(Color.parseColor("#6A3DE8"))
         f.addView(a)
         f.addView(b)
-        card.addView(f, LinearLayout.LayoutParams(-2, -2))
-        return card
+        c.addView(f, LinearLayout.LayoutParams(-2, -2))
+        return c
+    }
+
+    private fun fortuneCard(): View {
+        val now = Calendar.getInstance()
+        val y = now.get(Calendar.YEAR)
+        val m = now.get(Calendar.MONTH) + 1
+        val d = now.get(Calendar.DAY_OF_MONTH)
+        val c = card()
+        val h = label("🔮 오늘의 운세 한마디 (재미용)", 15f, true)
+        h.setTextColor(Color.parseColor("#26364A"))
+        c.addView(h)
+        val b = label(Fortune.today(y, m, d), 14f, false)
+        b.setTextColor(Color.parseColor("#333333"))
+        b.setLineSpacing(0f, 1.25f)
+        b.setPadding(0, dp(6), 0, 0)
+        c.addView(b)
+        if (Fortune.label.isEmpty()) {
+            val t = label("MY 탭에서 생일을 넣으면 띠·별자리 운세로 바뀌어요", 12f, false)
+            t.setTextColor(Color.parseColor("#8895A7"))
+            t.setPadding(0, dp(6), 0, 0)
+            c.addView(t)
+        }
+        return c
     }
 
     private fun briefCard(): View {
-        val card = LinearLayout(this)
-        card.orientation = LinearLayout.VERTICAL
-        card.background = round("#FFFFFF", 18)
-        card.elevation = dp(4).toFloat()
-        card.setPadding(dp(16), dp(14), dp(16), dp(14))
+        val c = card()
         val h = label("📋 오늘의 브리핑", 15f, true)
         h.setTextColor(Color.parseColor("#26364A"))
-        card.addView(h)
-        val b = label(Extra.brief(this), 14f, false)
+        c.addView(h)
+        var text = Extra.brief(this)
+        val tl = Terms.line()
+        if (tl != null) text = text + "\n" + tl
+        val b = label(text, 14f, false)
         b.setTextColor(Color.parseColor("#333333"))
         b.setLineSpacing(0f, 1.2f)
         b.setPadding(0, dp(6), 0, 0)
-        card.addView(b)
-        return card
+        c.addView(b)
+        return c
     }
 
     private fun buildHome(): View {
@@ -350,20 +404,20 @@ class MainActivity : Activity() {
         root.orientation = LinearLayout.VERTICAL
         sv.addView(root)
 
-        root.addView(banner(), LinearLayout.LayoutParams(-1, dp(190)))
+        root.addView(banner(), LinearLayout.LayoutParams(-1, dp(170)))
 
         val cal = LinearLayout(this)
         cal.orientation = LinearLayout.VERTICAL
         cal.background = round("#FFFFFF", 22)
         cal.elevation = dp(4).toFloat()
-        cal.setPadding(dp(8), dp(10), dp(8), dp(10))
+        cal.setPadding(dp(6), dp(10), dp(6), dp(10))
 
         val head = LinearLayout(this)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
         val prev = label("‹", 28f, true)
         prev.gravity = Gravity.CENTER
-        prev.setPadding(dp(16), 0, dp(16), 0)
+        prev.setPadding(dp(14), 0, dp(14), 0)
         head.addView(prev)
         monthTitle = label("", 20f, true)
         monthTitle.gravity = Gravity.CENTER
@@ -372,7 +426,7 @@ class MainActivity : Activity() {
         head.addView(monthTitle, wrap())
         val next = label("›", 28f, true)
         next.gravity = Gravity.CENTER
-        next.setPadding(dp(16), 0, dp(16), 0)
+        next.setPadding(dp(14), 0, dp(14), 0)
         head.addView(next)
         cal.addView(head)
 
@@ -411,16 +465,12 @@ class MainActivity : Activity() {
         }
 
         val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.setMargins(dp(12), dp(-24), dp(12), dp(12))
+        lp.setMargins(dp(8), dp(-24), dp(8), dp(12))
         root.addView(cal, lp)
 
-        val lp2 = LinearLayout.LayoutParams(-1, -2)
-        lp2.setMargins(dp(12), 0, dp(12), dp(12))
-        root.addView(summaryCard(), lp2)
-
-        val lp3 = LinearLayout.LayoutParams(-1, -2)
-        lp3.setMargins(dp(12), 0, dp(12), dp(20))
-        root.addView(briefCard(), lp3)
+        addCard(root, summaryCard(), 12)
+        addCard(root, fortuneCard(), 12)
+        addCard(root, briefCard(), 20)
 
         drawMonth()
         return sv
@@ -468,6 +518,7 @@ class MainActivity : Activity() {
                     val t = e.text.toString().trim()
                     if (t.isNotEmpty()) {
                         Extra.ddaySet(this, yy, mm, dd, t)
+                        WidgetProvider.refresh(this)
                         show(4)
                     }
                 }
@@ -483,7 +534,7 @@ class MainActivity : Activity() {
     }
 
     private fun pickBirth() {
-        showScrollDateDialog("생일 선택", 1990, 1, 1) { yy, mm, dd ->
+        showScrollDateDialog("생일 선택 (위아래로 스크롤)", 1990, 1, 1) { yy, mm, dd ->
             Fortune.setBirth(this, yy, mm, dd)
             WidgetProvider.refresh(this)
             show(4)
@@ -495,13 +546,15 @@ class MainActivity : Activity() {
         sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(20), dp(48), dp(20), dp(30))
+        root.setPadding(dp(16), dp(40), dp(16), dp(30))
         sv.addView(root)
         root.addView(label("MY", 26f, true))
 
-        sectionTitle(root, "내 운세 (생일을 넣으면 띠·별자리 운세로 바뀌어요)")
-        val prof = if (Fortune.label.isEmpty()) "생일 미등록" else Fortune.label
-        val pt = label(prof, 13f, false)
+        sectionTitle(root, "음성 일정")
+        menuButton(root, "🎤 말로 일정 추가 (예: 내일 오후 3시 치과)", 0) { startVoice() }
+
+        sectionTitle(root, "내 운세 (생일을 넣으면 띠·별자리 운세)")
+        val pt = label(if (Fortune.label.isEmpty()) "생일 미등록" else Fortune.label, 13f, false)
         pt.setTextColor(Color.parseColor("#6A3DE8"))
         root.addView(pt)
         menuButton(root, "🎂 생일 입력", 3) { pickBirth() }
@@ -527,7 +580,7 @@ class MainActivity : Activity() {
                 .show()
         }
 
-        sectionTitle(root, "D-day (달력에 📌 표시, 홈 브리핑에 남은 날)")
+        sectionTitle(root, "D-day (달력에 📌 표시)")
         val nx = Extra.ddayNext(this)
         if (nx != null) {
             val t = label("다음: " + nx, 13f, false)
@@ -575,7 +628,9 @@ class MainActivity : Activity() {
         }
         pages.addView(v, FrameLayout.LayoutParams(-1, -1))
         for (j in 0..4) {
-            tabs[j].setTextColor(Color.parseColor(if (j == i) "#1976D2" else "#888888"))
+            val on = j == i
+            tabs[j].setTextColor(Color.parseColor(if (on) "#FFFFFF" else "#6B7A90"))
+            tabs[j].background = if (on) round("#2F7BE8", 16) else null
         }
     }
 
@@ -611,28 +666,33 @@ class MainActivity : Activity() {
 
         pages = FrameLayout(this)
 
-        val bar = LinearLayout(this)
-        bar.orientation = LinearLayout.HORIZONTAL
-        bar.background = round("#FFFFFF", 28)
-        bar.elevation = dp(10).toFloat()
-        bar.setPadding(dp(8), dp(6), dp(8), dp(6))
-        val tabNames = arrayOf("🏠\n홈", "📝\n메모", "🎵\n음악", "📖\n다이어리", "👤\nMY")
+        // 왼쪽 세로 메뉴 바
+        val rail = LinearLayout(this)
+        rail.orientation = LinearLayout.VERTICAL
+        rail.gravity = Gravity.CENTER_HORIZONTAL
+        rail.background = round("#FFFFFF", 26)
+        rail.elevation = dp(10).toFloat()
+        rail.setPadding(dp(4), dp(10), dp(4), dp(10))
+        val tabNames = arrayOf("🏠\n홈", "📝\n메모", "🎵\n음악", "📖\n일기", "👤\nMY")
         tabs = ArrayList()
         for (i in 0..4) {
-            val t = label(tabNames[i], 12f, true)
+            val t = label(tabNames[i], 11f, true)
             t.gravity = Gravity.CENTER
-            t.setPadding(0, dp(8), 0, dp(8))
-            bar.addView(t, wrap())
+            t.setPadding(0, dp(10), 0, dp(10))
+            val tl = LinearLayout.LayoutParams(dp(54), -2)
+            tl.setMargins(0, dp(3), 0, dp(3))
+            rail.addView(t, tl)
             tabs.add(t)
             t.setOnClickListener { show(i) }
         }
 
         val outer = LinearLayout(this)
-        outer.orientation = LinearLayout.VERTICAL
-        outer.addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
-        val blp = LinearLayout.LayoutParams(-1, -2)
-        blp.setMargins(dp(10), 0, dp(10), dp(8))
-        outer.addView(bar, blp)
+        outer.orientation = LinearLayout.HORIZONTAL
+        val rlp = LinearLayout.LayoutParams(-2, -2)
+        rlp.gravity = Gravity.CENTER_VERTICAL
+        rlp.setMargins(dp(6), dp(30), 0, dp(10))
+        outer.addView(rail, rlp)
+        outer.addView(pages, LinearLayout.LayoutParams(0, -1, 1f))
         setContentView(outer)
 
         ready = true
@@ -683,9 +743,9 @@ class MainActivity : Activity() {
                     val wcolor = if (isToday) "#FFFFFF" else "#1976D2"
                     val scolor = if (isToday) "#FFFFFF" else "#7A5AE0"
 
-                    cell.addView(cellText(d.toString() + " " + dot + pin, 15f, color, true))
-                    cell.addView(cellText(Weather.label(this, year, month, d), 10f, wcolor, false))
-                    cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 10f, scolor, false))
+                    cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
+                    cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
+                    cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
 
                     if (isToday) cell.background = round("#2F7BE8", 12)
                     cell.setOnClickListener {
@@ -706,6 +766,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_NOTIFICATION = 1
         private const val REQ_PICK_BANNER = 77
-        private const val REQ_VOICE = 88
+        private const val REQ_VOICE = 55
     }
 }
