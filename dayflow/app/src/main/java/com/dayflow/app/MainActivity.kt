@@ -233,8 +233,7 @@ class MainActivity : Activity() {
             .setNegativeButton("취소", null)
             .show()
     }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
             val u: Uri? = data.data
@@ -477,8 +476,7 @@ class MainActivity : Activity() {
         drawMonth()
         return sv
     }
-
-    private fun sectionTitle(root: LinearLayout, text: String) {
+        private fun sectionTitle(root: LinearLayout, text: String) {
         val t = label(text, 15f, true)
         t.setTextColor(Color.parseColor("#26364A"))
         val lp = LinearLayout.LayoutParams(-1, -2)
@@ -504,4 +502,296 @@ class MainActivity : Activity() {
     }
 
     private fun addDday() {
-        va
+        val n = Calendar.getInstance()
+        showScrollDateDialog(
+            "D-day 날짜 선택",
+            n.get(Calendar.YEAR),
+            n.get(Calendar.MONTH) + 1,
+            n.get(Calendar.DAY_OF_MONTH)
+        ) { yy, mm, dd ->
+            val e = EditText(this)
+            e.hint = "이름 (예: 여행, 시험)"
+            AlertDialog.Builder(this)
+                .setTitle("D-day 이름")
+                .setView(e)
+                .setPositiveButton("저장") { _, _ ->
+                    val t = e.text.toString().trim()
+                    if (t.isNotEmpty()) {
+                        Extra.ddaySet(this, yy, mm, dd, t)
+                        WidgetProvider.refresh(this)
+                        show(4)
+                    }
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
+    }
+
+    private fun clearAllDdays() {
+        getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
+        WidgetProvider.refresh(this)
+        show(4)
+    }
+
+    private fun pickBirth() {
+        showScrollDateDialog("생일 선택 (위아래로 스크롤)", 1990, 1, 1) { yy, mm, dd ->
+            Fortune.setBirth(this, yy, mm, dd)
+            WidgetProvider.refresh(this)
+            show(4)
+        }
+    }
+
+    private fun buildMy(): View {
+        val sv = ScrollView(this)
+        sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setPadding(dp(16), dp(40), dp(16), dp(30))
+        sv.addView(root)
+        root.addView(label("MY", 26f, true))
+
+        sectionTitle(root, "음성 일정")
+        menuButton(root, "🎤 말로 일정 추가 (예: 내일 오후 3시 치과)", 0) { startVoice() }
+
+        sectionTitle(root, "내 운세 (생일을 넣으면 띠·별자리 운세)")
+        val pt = label(if (Fortune.label.isEmpty()) "생일 미등록" else Fortune.label, 13f, false)
+        pt.setTextColor(Color.parseColor("#6A3DE8"))
+        root.addView(pt)
+        menuButton(root, "🎂 생일 입력", 3) { pickBirth() }
+        menuButton(root, "생일 지우기", 4) {
+            Fortune.clearBirth(this)
+            WidgetProvider.refresh(this)
+            show(4)
+        }
+
+        sectionTitle(root, "날씨 지역")
+        menuButton(root, "📍 " + Weather.names[Weather.city(this)] + "  (눌러서 변경)", 1) {
+            AlertDialog.Builder(this)
+                .setTitle("날씨 지역 선택")
+                .setItems(Weather.names) { _, which ->
+                    Weather.setCity(this, which)
+                    Weather.refresh(this) {
+                        runOnUiThread {
+                            if (cur == 0 && !isFinishing) show(0)
+                        }
+                    }
+                    show(4)
+                }
+                .show()
+        }
+
+        sectionTitle(root, "D-day (달력에 📌 표시)")
+        val nx = Extra.ddayNext(this)
+        if (nx != null) {
+            val t = label("다음: " + nx, 13f, false)
+            t.setTextColor(Color.parseColor("#2F7BE8"))
+            root.addView(t)
+        }
+        menuButton(root, "📌 D-day 등록", 2) { addDday() }
+        menuButton(root, "D-day 모두 지우기", 4) { clearAllDdays() }
+
+        sectionTitle(root, "백업 (폰을 바꾸거나 앱을 지우기 전에)")
+        menuButton(root, "💾 백업 내보내기 (복사 + 공유)", 3) { Backup.export(this) }
+        menuButton(root, "📥 백업 불러오기", 2) { Backup.import(this) { show(4) } }
+
+        sectionTitle(root, "홈 배너")
+        menuButton(root, "배너 사진 직접 선택", 0) {
+            val i = Intent(Intent.ACTION_GET_CONTENT)
+            i.type = "image/*"
+            startActivityForResult(i, REQ_PICK_BANNER)
+        }
+        menuButton(root, "직접 고른 사진 지우기 (매일 랜덤 사진으로)", 4) {
+            BgImage.clear(this)
+            show(4)
+        }
+
+        val note = label(
+            "운세 점수는 재미로 보는 샘플이에요.\n바탕화면 길게 누르기 → 위젯 → DAYFLOW에서 홈 위젯을 추가할 수 있어요.",
+            12f,
+            false
+        )
+        note.setTextColor(Color.parseColor("#8895A7"))
+        note.setPadding(0, dp(24), 0, 0)
+        root.addView(note)
+        return sv
+    }
+
+    private fun show(i: Int) {
+        cur = i
+        pages.removeAllViews()
+        val v: View = when (i) {
+            0 -> buildHome()
+            1 -> MemoView.build(this)
+            2 -> MusicView.build(this)
+            3 -> DiaryView.build(this)
+            else -> buildMy()
+        }
+        pages.addView(v, FrameLayout.LayoutParams(-1, -1))
+        for (j in 0..4) {
+            val on = j == i
+            tabs[j].setTextColor(Color.parseColor(if (on) "#FFFFFF" else "#6B7A90"))
+            tabs[j].background = if (on) round("#2F7BE8", 16) else null
+        }
+    }
+
+    private fun setRail(open: Boolean) {
+        getSharedPreferences("dayflow_ui", MODE_PRIVATE).edit().putBoolean("rail", open).apply()
+        rail.visibility = if (open) View.VISIBLE else View.GONE
+        openBtn.visibility = if (open) View.GONE else View.VISIBLE
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val crashPrefs = getSharedPreferences("crash", MODE_PRIVATE)
+        val crash = crashPrefs.getString("msg", null)
+        if (crash != null) {
+            crashPrefs.edit().clear().apply()
+            val tv = TextView(this)
+            tv.text = crash
+            tv.setPadding(40, 100, 40, 40)
+            setContentView(tv)
+            return
+        }
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            val st = e.stackTrace.take(8).joinToString("\n")
+            getSharedPreferences("crash", MODE_PRIVATE).edit()
+                .putString("msg", e.toString() + "\n" + st).apply()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+
+        Fortune.load(this)
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
+        }
+
+        val now = Calendar.getInstance()
+        year = now.get(Calendar.YEAR)
+        month = now.get(Calendar.MONTH) + 1
+
+        pages = FrameLayout(this)
+
+        rail = LinearLayout(this)
+        rail.orientation = LinearLayout.VERTICAL
+        rail.gravity = Gravity.CENTER_HORIZONTAL
+        rail.background = round("#FFFFFF", 26)
+        rail.elevation = dp(10).toFloat()
+        rail.setPadding(dp(4), dp(10), dp(4), dp(10))
+
+        val fold = label("«", 18f, true)
+        fold.gravity = Gravity.CENTER
+        fold.setTextColor(Color.parseColor("#6B7A90"))
+        fold.setPadding(0, dp(4), 0, dp(8))
+        fold.setOnClickListener { setRail(false) }
+        rail.addView(fold, LinearLayout.LayoutParams(dp(54), -2))
+
+        val tabNames = arrayOf("🏠\n홈", "📝\n메모", "🎵\n음악", "📖\n일기", "👤\nMY")
+        tabs = ArrayList()
+        for (i in 0..4) {
+            val t = label(tabNames[i], 11f, true)
+            t.gravity = Gravity.CENTER
+            t.setPadding(0, dp(10), 0, dp(10))
+            val tl = LinearLayout.LayoutParams(dp(54), -2)
+            tl.setMargins(0, dp(3), 0, dp(3))
+            rail.addView(t, tl)
+            tabs.add(t)
+            t.setOnClickListener { show(i) }
+        }
+
+        openBtn = label("»", 20f, true)
+        openBtn.gravity = Gravity.CENTER
+        openBtn.setTextColor(Color.WHITE)
+        openBtn.background = round("#2F7BE8", 14)
+        openBtn.elevation = dp(10).toFloat()
+        openBtn.setOnClickListener { setRail(true) }
+
+        val outer = LinearLayout(this)
+        outer.orientation = LinearLayout.HORIZONTAL
+        val rlp = LinearLayout.LayoutParams(-2, -2)
+        rlp.gravity = Gravity.CENTER_VERTICAL
+        rlp.setMargins(dp(6), dp(30), 0, dp(10))
+        outer.addView(rail, rlp)
+        val olp = LinearLayout.LayoutParams(dp(28), dp(56))
+        olp.gravity = Gravity.CENTER_VERTICAL
+        olp.setMargins(dp(4), 0, 0, 0)
+        outer.addView(openBtn, olp)
+        outer.addView(pages, LinearLayout.LayoutParams(0, -1, 1f))
+        setContentView(outer)
+
+        setRail(getSharedPreferences("dayflow_ui", MODE_PRIVATE).getBoolean("rail", true))
+
+        ready = true
+        show(0)
+        WidgetProvider.refresh(this)
+        Weather.refresh(this) {
+            runOnUiThread {
+                if (cur == 0 && !isFinishing) show(0)
+            }
+        }
+    }
+
+    private fun drawMonth() {
+        monthTitle.text = year.toString() + "년 " + month + "월"
+        gridBox.removeAllViews()
+
+        val first = Calendar.getInstance()
+        first.set(year, month - 1, 1, 12, 0, 0)
+        val startOffset = first.get(Calendar.DAY_OF_WEEK) - 1
+        val daysInMonth = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+        val today = Calendar.getInstance()
+        val ty = today.get(Calendar.YEAR)
+        val tm = today.get(Calendar.MONTH) + 1
+        val td = today.get(Calendar.DAY_OF_MONTH)
+
+        var day = 1 - startOffset
+        while (day <= daysInMonth) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            for (col in 0..6) {
+                val cell = LinearLayout(this)
+                cell.orientation = LinearLayout.VERTICAL
+                cell.gravity = Gravity.CENTER_HORIZONTAL
+                cell.setPadding(0, dp(6), 0, dp(6))
+                if (day in 1..daysInMonth) {
+                    val d = day
+                    val holiday = CalData.holidayOf(year, month, d)
+                    val isToday = year == ty && month == tm && d == td
+                    var color = "#222222"
+                    if (col == 0 || holiday != null) color = "#E53935"
+                    else if (col == 6) color = "#1976D2"
+                    if (isToday) color = "#FFFFFF"
+
+                    val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
+                    val dot = if (hasEvent) "●" else " "
+                    val pin = if (Extra.ddayGet(this, year, month, d) != null) "📌" else ""
+                    val wcolor = if (isToday) "#FFFFFF" else "#1976D2"
+                    val scolor = if (isToday) "#FFFFFF" else "#7A5AE0"
+
+                    cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
+                    cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
+                    cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
+
+                    if (isToday) cell.background = round("#2F7BE8", 12)
+                    cell.setOnClickListener {
+                        val i = Intent(this, DayActivity::class.java)
+                        i.putExtra("y", year)
+                        i.putExtra("m", month)
+                        i.putExtra("d", d)
+                        startActivity(i)
+                    }
+                }
+                row.addView(cell, wrap())
+                day += 1
+            }
+            gridBox.addView(row)
+        }
+    }
+
+    companion object {
+        private const val REQ_NOTIFICATION = 1
+        private const val REQ_PICK_BANNER = 77
+        private const val REQ_VOICE = 55
+    }
+}
