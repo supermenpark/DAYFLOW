@@ -11,10 +11,15 @@ object AlarmScheduler {
         PendingIntent.FLAG_UPDATE_CURRENT or
             (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
 
+    // 리시버를 거치지 않고 알람 서비스로 바로 연결
     private fun pending(c: Context, id: Int, title: String): PendingIntent {
-        val i = Intent(c, AlarmReceiver::class.java)
+        val i = Intent(c, AlarmService::class.java)
         i.putExtra("title", title)
-        return PendingIntent.getBroadcast(c, id, i, flags())
+        return if (Build.VERSION.SDK_INT >= 26) {
+            PendingIntent.getForegroundService(c, id, i, flags())
+        } else {
+            PendingIntent.getService(c, id, i, flags())
+        }
     }
 
     /** triggerAt: 울릴 시각(밀리초). 같은 id로 다시 부르면 덮어씀 */
