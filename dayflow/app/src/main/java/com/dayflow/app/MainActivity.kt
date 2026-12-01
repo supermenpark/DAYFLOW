@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +31,7 @@ class MainActivity : Activity() {
     private var year = 0
     private var month = 0
     private lateinit var monthTitle: TextView
+    private lateinit var todayBtn: TextView
     private lateinit var gridBox: LinearLayout
     private lateinit var pages: FrameLayout
     private lateinit var tabs: ArrayList<TextView>
@@ -83,38 +86,69 @@ class MainActivity : Activity() {
         return g
     }
 
-    private fun blueSilverGradientButton(variant: Int, radiusDp: Int = 14): GradientDrawable {
-        val colors = when (variant) {
-            0 -> intArrayOf(
-                Color.parseColor("#1557C0"),
-                Color.parseColor("#2B7DE9"),
-                Color.parseColor("#DCE4F0")
-            )
-            1 -> intArrayOf(
-                Color.parseColor("#1967D2"),
-                Color.parseColor("#4285F4"),
-                Color.parseColor("#E3EAF3")
-            )
-            2 -> intArrayOf(
-                Color.parseColor("#1A56DB"),
-                Color.parseColor("#3B82F6"),
-                Color.parseColor("#D8E2EE")
-            )
-            3 -> intArrayOf(
-                Color.parseColor("#1D4ED8"),
-                Color.parseColor("#2563EB"),
-                Color.parseColor("#E2E8F0")
-            )
-            else -> intArrayOf(
-                Color.parseColor("#26466D"),
-                Color.parseColor("#4A6B8A"),
-                Color.parseColor("#E5E9F0")
-            )
+    // ===== 음각 그라데이션 버튼 (모든 메뉴 버튼이 이 함수 하나를 사용) =====
+    // tint 0~4: 아주 옅은 색감 차이. 짙지 않은 연한 블루그레이 계열.
+    private fun engraved(tint: Int, radiusDp: Int = 14): Drawable {
+        val top: String
+        val bottom: String
+        val edge: String
+        when (tint) {
+            0 -> { top = "#D3E2F8"; bottom = "#EAF2FD"; edge = "#B7CBEA" }
+            1 -> { top = "#D8E6F7"; bottom = "#EEF5FC"; edge = "#BCD0E8" }
+            2 -> { top = "#DCE3F3"; bottom = "#F0F3FB"; edge = "#C2CBE3" }
+            3 -> { top = "#D5E4EE"; bottom = "#ECF4F8"; edge = "#B9CCDA" }
+            else -> { top = "#DDE3EC"; bottom = "#F2F5F9"; edge = "#C5CED9" }
         }
-        return GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
-            cornerRadius = dp(radiusDp).toFloat()
-            setStroke(dp(1), Color.parseColor("#9FB3C8"))
-        }
+        val r = dp(radiusDp).toFloat()
+
+        // 1) 아래쪽 흰 하이라이트
+        val highlight = GradientDrawable()
+        highlight.setColor(Color.WHITE)
+        highlight.cornerRadius = r
+
+        // 2) 본체: 위가 살짝 어둡고 아래가 밝은 옅은 그라데이션 + 연한 테두리
+        val body = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
+        )
+        body.cornerRadius = r
+        body.setStroke(dp(1), Color.parseColor(edge))
+
+        // 3) 위쪽 안쪽 그림자
+        val innerShadow = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.argb(38, 70, 100, 150), Color.TRANSPARENT)
+        )
+        innerShadow.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+
+        val layers = LayerDrawable(arrayOf<Drawable>(highlight, body, innerShadow))
+        layers.setLayerInset(0, 0, dp(1), 0, 0)
+        layers.setLayerInset(1, 0, 0, 0, dp(1))
+        layers.setLayerInset(2, dp(1), dp(1), dp(1), 0)
+        layers.setLayerHeight(2, dp(7))
+        layers.setLayerGravity(2, Gravity.TOP)
+        return layers
+    }
+
+    private fun styleButton(v: TextView, tint: Int, radiusDp: Int = 14) {
+        v.background = engraved(tint, radiusDp)
+        v.setTextColor(Color.parseColor("#25477D"))
+        v.setShadowLayer(1f, 0f, 1f, Color.WHITE)
+        v.isAllCaps = false
+        v.elevation = 0f
+        v.stateListAnimator = null
+    }
+
+    // ===== 오늘로 돌아가기 =====
+    private fun resetToday() {
+        val n = Calendar.getInstance()
+        year = n.get(Calendar.YEAR)
+        month = n.get(Calendar.MONTH) + 1
+    }
+
+    private fun goToday() {
+        resetToday()
+        drawMonth()
     }
 
     private fun daysInMonthOf(y: Int, m: Int): Int {
@@ -233,7 +267,8 @@ class MainActivity : Activity() {
             .setNegativeButton("취소", null)
             .show()
     }
-        override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
             val u: Uri? = data.data
@@ -290,9 +325,7 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             Toast.makeText(this, "이 폰에서 음성 인식을 쓸 수 없어요", Toast.LENGTH_SHORT).show()
         }
-    }
-
-    private fun banner(): View {
+    }    private fun banner(): View {
         val box = FrameLayout(this)
         val bgd = BgImage.drawable(this)
         if (bgd != null) {
@@ -425,6 +458,17 @@ class MainActivity : Activity() {
         monthTitle.setTextColor(Color.parseColor("#222222"))
         monthTitle.setOnClickListener { pickYearMonth() }
         head.addView(monthTitle, wrap())
+
+        // 오늘로 돌아가기 버튼 (다른 달을 볼 때만 보임)
+        todayBtn = label("오늘", 12f, true)
+        todayBtn.gravity = Gravity.CENTER
+        styleButton(todayBtn, 0, 12)
+        todayBtn.setPadding(dp(12), dp(5), dp(12), dp(5))
+        todayBtn.setOnClickListener { goToday() }
+        val tlp = LinearLayout.LayoutParams(-2, -2)
+        tlp.setMargins(0, 0, dp(2), 0)
+        head.addView(todayBtn, tlp)
+
         val next = label("›", 28f, true)
         next.gravity = Gravity.CENTER
         next.setPadding(dp(14), 0, dp(14), 0)
@@ -475,8 +519,7 @@ class MainActivity : Activity() {
 
         drawMonth()
         return sv
-    }
-        private fun sectionTitle(root: LinearLayout, text: String) {
+    }    private fun sectionTitle(root: LinearLayout, text: String) {
         val t = label(text, 15f, true)
         t.setTextColor(Color.parseColor("#26364A"))
         val lp = LinearLayout.LayoutParams(-1, -2)
@@ -484,16 +527,12 @@ class MainActivity : Activity() {
         root.addView(t, lp)
     }
 
-    private fun menuButton(root: LinearLayout, text: String, color: Int, action: () -> Unit) {
+    private fun menuButton(root: LinearLayout, text: String, tint: Int, action: () -> Unit) {
         val b = Button(this)
         b.text = text
         b.textSize = 14.5f
         b.typeface = heavyTypeface(true)
-        b.setTextColor(Color.parseColor("#0F2342"))
-        b.setShadowLayer(2f, 0f, 1f, Color.parseColor("#88FFFFFF"))
-        b.background = blueSilverGradientButton(color, 14)
-        b.elevation = dp(3).toFloat()
-        b.stateListAnimator = null
+        styleButton(b, tint, 14)
         b.setPadding(dp(16), dp(13), dp(16), dp(13))
         b.setOnClickListener { action() }
         val lp = LinearLayout.LayoutParams(-1, -2)
@@ -628,9 +667,13 @@ class MainActivity : Activity() {
         }
         pages.addView(v, FrameLayout.LayoutParams(-1, -1))
         for (j in 0..4) {
-            val on = j == i
-            tabs[j].setTextColor(Color.parseColor(if (on) "#FFFFFF" else "#6B7A90"))
-            tabs[j].background = if (on) round("#2F7BE8", 16) else null
+            if (j == i) {
+                tabs[j].setTextColor(Color.parseColor("#25477D"))
+                tabs[j].background = engraved(0, 16)
+            } else {
+                tabs[j].setTextColor(Color.parseColor("#6B7A90"))
+                tabs[j].background = null
+            }
         }
     }
 
@@ -666,9 +709,7 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
         }
 
-        val now = Calendar.getInstance()
-        year = now.get(Calendar.YEAR)
-        month = now.get(Calendar.MONTH) + 1
+        resetToday()
 
         pages = FrameLayout(this)
 
@@ -696,14 +737,17 @@ class MainActivity : Activity() {
             tl.setMargins(0, dp(3), 0, dp(3))
             rail.addView(t, tl)
             tabs.add(t)
-            t.setOnClickListener { show(i) }
+            t.setOnClickListener {
+                if (i == 0) resetToday()   // 홈 탭을 누르면 이번 달로 복귀
+                show(i)
+            }
         }
 
         openBtn = label("»", 20f, true)
         openBtn.gravity = Gravity.CENTER
-        openBtn.setTextColor(Color.WHITE)
-        openBtn.background = round("#2F7BE8", 14)
-        openBtn.elevation = dp(10).toFloat()
+        openBtn.setTextColor(Color.parseColor("#25477D"))
+        openBtn.background = engraved(0, 14)
+        openBtn.elevation = dp(6).toFloat()
         openBtn.setOnClickListener { setRail(true) }
 
         val outer = LinearLayout(this)
@@ -745,6 +789,9 @@ class MainActivity : Activity() {
         val tm = today.get(Calendar.MONTH) + 1
         val td = today.get(Calendar.DAY_OF_MONTH)
 
+        // 이번 달이 아닐 때만 "오늘" 버튼 표시
+        todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
+
         var day = 1 - startOffset
         while (day <= daysInMonth) {
             val row = LinearLayout(this)
@@ -761,19 +808,20 @@ class MainActivity : Activity() {
                     var color = "#222222"
                     if (col == 0 || holiday != null) color = "#E53935"
                     else if (col == 6) color = "#1976D2"
-                    if (isToday) color = "#FFFFFF"
+                    if (isToday) color = "#1F4E99"
 
                     val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
                     val dot = if (hasEvent) "●" else " "
                     val pin = if (Extra.ddayGet(this, year, month, d) != null) "📌" else ""
-                    val wcolor = if (isToday) "#FFFFFF" else "#1976D2"
-                    val scolor = if (isToday) "#FFFFFF" else "#7A5AE0"
+                    val wcolor = if (isToday) "#1F4E99" else "#1976D2"
+                    val scolor = if (isToday) "#1F4E99" else "#7A5AE0"
 
                     cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
                     cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
                     cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
 
-                    if (isToday) cell.background = round("#2F7BE8", 12)
+                    // 오늘 칸: 진한 파랑 대신 옅은 음각 느낌
+                    if (isToday) cell.background = engraved(0, 12)
                     cell.setOnClickListener {
                         val i = Intent(this, DayActivity::class.java)
                         i.putExtra("y", year)
