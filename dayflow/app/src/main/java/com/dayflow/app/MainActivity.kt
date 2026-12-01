@@ -9,13 +9,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -86,8 +86,7 @@ class MainActivity : Activity() {
         return g
     }
 
-    // ===== 음각 그라데이션 버튼 (모든 메뉴 버튼이 이 함수 하나를 사용) =====
-    // tint 0~4: 아주 옅은 색감 차이. 짙지 않은 연한 블루그레이 계열.
+    // ===== 음각 그라데이션 버튼 =====
     private fun engraved(tint: Int, radiusDp: Int = 14): Drawable {
         val top: String
         val bottom: String
@@ -101,12 +100,10 @@ class MainActivity : Activity() {
         }
         val r = dp(radiusDp).toFloat()
 
-        // 1) 아래쪽 흰 하이라이트
         val highlight = GradientDrawable()
         highlight.setColor(Color.WHITE)
         highlight.cornerRadius = r
 
-        // 2) 본체: 위가 살짝 어둡고 아래가 밝은 옅은 그라데이션 + 연한 테두리
         val body = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
@@ -114,7 +111,6 @@ class MainActivity : Activity() {
         body.cornerRadius = r
         body.setStroke(dp(1), Color.parseColor(edge))
 
-        // 3) 위쪽 안쪽 그림자
         val innerShadow = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.argb(38, 70, 100, 150), Color.TRANSPARENT)
@@ -286,6 +282,16 @@ class MainActivity : Activity() {
                 show(cur)
             }
         }
+        if (requestCode == REQ_RINGTONE && resultCode == RESULT_OK && data != null) {
+            val u: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+                data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            AlarmRinger.setUri(this, u)
+            show(4)
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -325,6 +331,15 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             Toast.makeText(this, "이 폰에서 음성 인식을 쓸 수 없어요", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun pickRingtone() {
+        val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "알람음 선택")
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmRinger.uri(this))
+        startActivityForResult(i, REQ_RINGTONE)
     }    private fun banner(): View {
         val box = FrameLayout(this)
         val bgd = BgImage.drawable(this)
@@ -459,7 +474,6 @@ class MainActivity : Activity() {
         monthTitle.setOnClickListener { pickYearMonth() }
         head.addView(monthTitle, wrap())
 
-        // 오늘로 돌아가기 버튼 (다른 달을 볼 때만 보임)
         todayBtn = label("오늘", 12f, true)
         todayBtn.gravity = Gravity.CENTER
         styleButton(todayBtn, 0, 12)
@@ -519,28 +533,7 @@ class MainActivity : Activity() {
 
         drawMonth()
         return sv
-    }    private fun sectionTitle(root: LinearLayout, text: String) {
-        val t = label(text, 15f, true)
-        t.setTextColor(Color.parseColor("#26364A"))
-        val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.setMargins(0, dp(22), 0, dp(6))
-        root.addView(t, lp)
-    }
-
-    private fun menuButton(root: LinearLayout, text: String, tint: Int, action: () -> Unit) {
-        val b = Button(this)
-        b.text = text
-        b.textSize = 14.5f
-        b.typeface = heavyTypeface(true)
-        styleButton(b, tint, 14)
-        b.setPadding(dp(16), dp(13), dp(16), dp(13))
-        b.setOnClickListener { action() }
-        val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.setMargins(0, dp(5), 0, dp(5))
-        root.addView(b, lp)
-    }
-
-    private fun addDday() {
+    }    private fun addDday() {
         val n = Calendar.getInstance()
         showScrollDateDialog(
             "D-day 날짜 선택",
@@ -580,6 +573,50 @@ class MainActivity : Activity() {
         }
     }
 
+    // ===== MY: 그룹 카드 + 한 줄 항목 =====
+    private fun group(root: LinearLayout, title: String): LinearLayout {
+        val t = label(title, 12f, true)
+        t.setTextColor(Color.parseColor("#8895A7"))
+        val tlp = LinearLayout.LayoutParams(-1, -2)
+        tlp.setMargins(dp(6), dp(20), 0, dp(6))
+        root.addView(t, tlp)
+        val c = card()
+        c.setPadding(dp(4), dp(2), dp(4), dp(2))
+        root.addView(c, LinearLayout.LayoutParams(-1, -2))
+        return c
+    }
+
+    private fun row(card: LinearLayout, icon: String, title: String, value: String, last: Boolean, action: () -> Unit) {
+        val r = LinearLayout(this)
+        r.orientation = LinearLayout.HORIZONTAL
+        r.gravity = Gravity.CENTER_VERTICAL
+        r.setPadding(dp(12), dp(15), dp(12), dp(15))
+        val i = label(icon, 16f, false)
+        i.setPadding(0, 0, dp(12), 0)
+        r.addView(i)
+        val t = label(title, 14.5f, true)
+        t.setTextColor(Color.parseColor("#26364A"))
+        r.addView(t, wrap())
+        if (value.isNotEmpty()) {
+            val v = label(value, 12.5f, false)
+            v.setTextColor(Color.parseColor("#8895A7"))
+            v.setPadding(dp(8), 0, dp(6), 0)
+            r.addView(v)
+        }
+        val a = label("›", 18f, true)
+        a.setTextColor(Color.parseColor("#B3BECC"))
+        r.addView(a)
+        r.setOnClickListener { action() }
+        card.addView(r, LinearLayout.LayoutParams(-1, -2))
+        if (!last) {
+            val line = View(this)
+            line.setBackgroundColor(Color.parseColor("#EDF1F6"))
+            val llp = LinearLayout.LayoutParams(-1, dp(1))
+            llp.setMargins(dp(12), 0, dp(12), 0)
+            card.addView(line, llp)
+        }
+    }
+
     private fun buildMy(): View {
         val sv = ScrollView(this)
         sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
@@ -589,68 +626,66 @@ class MainActivity : Activity() {
         sv.addView(root)
         root.addView(label("MY", 26f, true))
 
-        sectionTitle(root, "음성 일정")
-        menuButton(root, "🎤 말로 일정 추가 (예: 내일 오후 3시 치과)", 0) { startVoice() }
-
-        sectionTitle(root, "내 운세 (생일을 넣으면 띠·별자리 운세)")
-        val pt = label(if (Fortune.label.isEmpty()) "생일 미등록" else Fortune.label, 13f, false)
-        pt.setTextColor(Color.parseColor("#6A3DE8"))
-        root.addView(pt)
-        menuButton(root, "🎂 생일 입력", 3) { pickBirth() }
-        menuButton(root, "생일 지우기", 4) {
-            Fortune.clearBirth(this)
-            WidgetProvider.refresh(this)
+        // 1) 알림 · 일정
+        val g1 = group(root, "알림 · 일정")
+        row(g1, "🎤", "말로 일정 추가", "", false) { startVoice() }
+        row(g1, "🔔", "알람음", AlarmRinger.name(this), false) { pickRingtone() }
+        row(g1, "📳", "진동", if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐", false) {
+            AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
             show(4)
         }
+        row(g1, "⏰", "알람 테스트", "10초 뒤 울림", true) {
+            AlarmScheduler.set(this, 1, System.currentTimeMillis() + 10_000L, "알람 테스트")
+            Toast.makeText(this, "10초 뒤에 알람이 울려요", Toast.LENGTH_SHORT).show()
+        }
 
-        sectionTitle(root, "날씨 지역")
-        menuButton(root, "📍 " + Weather.names[Weather.city(this)] + "  (눌러서 변경)", 1) {
+        // 2) 내 정보
+        val g2 = group(root, "내 정보")
+        val hasBirth = Fortune.label.isNotEmpty()
+        row(g2, "🎂", "생일", if (hasBirth) Fortune.label else "미등록", false) { pickBirth() }
+        row(g2, "📍", "날씨 지역", Weather.names[Weather.city(this)], !hasBirth) {
             AlertDialog.Builder(this)
                 .setTitle("날씨 지역 선택")
                 .setItems(Weather.names) { _, which ->
                     Weather.setCity(this, which)
                     Weather.refresh(this) {
-                        runOnUiThread {
-                            if (cur == 0 && !isFinishing) show(0)
-                        }
+                        runOnUiThread { if (cur == 0 && !isFinishing) show(0) }
                     }
                     show(4)
                 }
                 .show()
         }
-
-        sectionTitle(root, "D-day (달력에 📌 표시)")
-        val nx = Extra.ddayNext(this)
-        if (nx != null) {
-            val t = label("다음: " + nx, 13f, false)
-            t.setTextColor(Color.parseColor("#2F7BE8"))
-            root.addView(t)
+        if (hasBirth) {
+            row(g2, "✕", "생일 지우기", "", true) {
+                Fortune.clearBirth(this)
+                WidgetProvider.refresh(this)
+                show(4)
+            }
         }
-        menuButton(root, "📌 D-day 등록", 2) { addDday() }
-        menuButton(root, "D-day 모두 지우기", 4) { clearAllDdays() }
 
-        sectionTitle(root, "백업 (폰을 바꾸거나 앱을 지우기 전에)")
-        menuButton(root, "💾 백업 내보내기 (복사 + 공유)", 3) { Backup.export(this) }
-        menuButton(root, "📥 백업 불러오기", 2) { Backup.import(this) { show(4) } }
+        // 3) D-day
+        val g3 = group(root, "D-day")
+        val nx = Extra.ddayNext(this)
+        row(g3, "📌", "D-day 등록", nx ?: "", false) { addDday() }
+        row(g3, "🗑", "D-day 모두 지우기", "", true) { clearAllDdays() }
 
-        sectionTitle(root, "홈 배너")
-        menuButton(root, "배너 사진 직접 선택", 0) {
+        // 4) 데이터 · 화면
+        val g4 = group(root, "데이터 · 화면")
+        row(g4, "💾", "백업 내보내기", "", false) { Backup.export(this) }
+        row(g4, "📥", "백업 불러오기", "", false) { Backup.import(this) { show(4) } }
+        row(g4, "🖼", "홈 배너 사진", "", false) {
             val i = Intent(Intent.ACTION_GET_CONTENT)
             i.type = "image/*"
             startActivityForResult(i, REQ_PICK_BANNER)
         }
-        menuButton(root, "직접 고른 사진 지우기 (매일 랜덤 사진으로)", 4) {
+        row(g4, "↺", "배너 기본값으로", "매일 랜덤", true) {
             BgImage.clear(this)
             show(4)
         }
 
-        val note = label(
-            "운세 점수는 재미로 보는 샘플이에요.\n바탕화면 길게 누르기 → 위젯 → DAYFLOW에서 홈 위젯을 추가할 수 있어요.",
-            12f,
-            false
-        )
+        val note = label("운세 점수는 재미로 보는 샘플이에요.\n홈 위젯: 바탕화면 길게 누르기 → 위젯 → DAYFLOW", 12f, false)
         note.setTextColor(Color.parseColor("#8895A7"))
-        note.setPadding(0, dp(24), 0, 0)
+        note.setPadding(dp(6), dp(20), 0, 0)
         root.addView(note)
         return sv
     }
@@ -738,7 +773,7 @@ class MainActivity : Activity() {
             rail.addView(t, tl)
             tabs.add(t)
             t.setOnClickListener {
-                if (i == 0) resetToday()   // 홈 탭을 누르면 이번 달로 복귀
+                if (i == 0) resetToday()
                 show(i)
             }
         }
@@ -789,7 +824,6 @@ class MainActivity : Activity() {
         val tm = today.get(Calendar.MONTH) + 1
         val td = today.get(Calendar.DAY_OF_MONTH)
 
-        // 이번 달이 아닐 때만 "오늘" 버튼 표시
         todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
 
         var day = 1 - startOffset
@@ -820,7 +854,6 @@ class MainActivity : Activity() {
                     cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
                     cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
 
-                    // 오늘 칸: 진한 파랑 대신 옅은 음각 느낌
                     if (isToday) cell.background = engraved(0, 12)
                     cell.setOnClickListener {
                         val i = Intent(this, DayActivity::class.java)
@@ -841,5 +874,6 @@ class MainActivity : Activity() {
         private const val REQ_NOTIFICATION = 1
         private const val REQ_PICK_BANNER = 77
         private const val REQ_VOICE = 55
+        private const val REQ_RINGTONE = 88
     }
 }
