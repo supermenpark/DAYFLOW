@@ -340,7 +340,9 @@ class MainActivity : Activity() {
         i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
         i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmRinger.uri(this))
         startActivityForResult(i, REQ_RINGTONE)
-    }    private fun banner(): View {
+    }
+
+    private fun banner(): View {
         val box = FrameLayout(this)
         val bgd = BgImage.drawable(this)
         if (bgd != null) {
@@ -533,7 +535,9 @@ class MainActivity : Activity() {
 
         drawMonth()
         return sv
-    }    private fun addDday() {
+    }
+
+    private fun addDday() {
         val n = Calendar.getInstance()
         showScrollDateDialog(
             "D-day 날짜 선택",
