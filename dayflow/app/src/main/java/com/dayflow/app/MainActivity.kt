@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var openBtn: TextView
     private var ready = false
     private var cur = 0
+    private var ringDialog: AlertDialog? = null
 
     private fun dp(v: Int): Int {
         return (v * resources.displayMetrics.density).toInt()
@@ -165,25 +166,23 @@ class MainActivity : Activity() {
         row.gravity = Gravity.CENTER
         row.setPadding(dp(12), dp(12), dp(12), dp(4))
 
-        val yearPicker = NumberPicker(this).apply {
-            minValue = 1920
-            maxValue = 2100
-            value = initYear.coerceIn(1920, 2100)
-            wrapSelectorWheel = false
-        }
-        val monthPicker = NumberPicker(this).apply {
-            minValue = 1
-            maxValue = 12
-            value = initMonth.coerceIn(1, 12)
-            wrapSelectorWheel = true
-        }
-        val initialMaxDay = daysInMonthOf(yearPicker.value, monthPicker.value)
-        val dayPicker = NumberPicker(this).apply {
-            minValue = 1
-            maxValue = initialMaxDay
-            value = initDay.coerceIn(1, initialMaxDay)
-            wrapSelectorWheel = true
-        }
+        val yearPicker = NumberPicker(this)
+        yearPicker.minValue = 1920
+        yearPicker.maxValue = 2100
+        yearPicker.value = initYear
+        yearPicker.wrapSelectorWheel = false
+
+        val monthPicker = NumberPicker(this)
+        monthPicker.minValue = 1
+        monthPicker.maxValue = 12
+        monthPicker.value = initMonth
+        monthPicker.wrapSelectorWheel = true
+
+        val dayPicker = NumberPicker(this)
+        dayPicker.minValue = 1
+        dayPicker.maxValue = daysInMonthOf(initYear, initMonth)
+        dayPicker.value = initDay.coerceIn(1, daysInMonthOf(initYear, initMonth))
+        dayPicker.wrapSelectorWheel = true
 
         val syncDays = {
             val maxD = daysInMonthOf(yearPicker.value, monthPicker.value)
@@ -195,21 +194,22 @@ class MainActivity : Activity() {
         yearPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
         monthPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
 
+        val yl = label("년", 15f, true)
+        yl.setTextColor(Color.parseColor("#222222"))
+        yl.setPadding(dp(2), 0, dp(8), 0)
+        val ml = label("월", 15f, true)
+        ml.setTextColor(Color.parseColor("#222222"))
+        ml.setPadding(dp(2), 0, dp(8), 0)
+        val dl = label("일", 15f, true)
+        dl.setTextColor(Color.parseColor("#222222"))
+        dl.setPadding(dp(2), 0, 0, 0)
+
         row.addView(yearPicker)
-        row.addView(label("년", 15f, true).apply {
-            setTextColor(Color.parseColor("#222222"))
-            setPadding(dp(2), 0, dp(8), 0)
-        })
+        row.addView(yl)
         row.addView(monthPicker)
-        row.addView(label("월", 15f, true).apply {
-            setTextColor(Color.parseColor("#222222"))
-            setPadding(dp(2), 0, dp(8), 0)
-        })
+        row.addView(ml)
         row.addView(dayPicker)
-        row.addView(label("일", 15f, true).apply {
-            setTextColor(Color.parseColor("#222222"))
-            setPadding(dp(2), 0, 0, 0)
-        })
+        row.addView(dl)
 
         AlertDialog.Builder(this)
             .setTitle(title)
@@ -227,29 +227,29 @@ class MainActivity : Activity() {
         row.gravity = Gravity.CENTER
         row.setPadding(dp(16), dp(12), dp(16), dp(4))
 
-        val yearPicker = NumberPicker(this).apply {
-            minValue = 1970
-            maxValue = 2100
-            value = year.coerceIn(1970, 2100)
-            wrapSelectorWheel = false
-        }
-        val monthPicker = NumberPicker(this).apply {
-            minValue = 1
-            maxValue = 12
-            value = month.coerceIn(1, 12)
-            wrapSelectorWheel = true
-        }
+        val yearPicker = NumberPicker(this)
+        yearPicker.minValue = 1970
+        yearPicker.maxValue = 2100
+        yearPicker.value = year
+        yearPicker.wrapSelectorWheel = false
+
+        val monthPicker = NumberPicker(this)
+        monthPicker.minValue = 1
+        monthPicker.maxValue = 12
+        monthPicker.value = month
+        monthPicker.wrapSelectorWheel = true
+
+        val yl = label("년", 16f, true)
+        yl.setTextColor(Color.parseColor("#222222"))
+        yl.setPadding(dp(4), 0, dp(16), 0)
+        val ml = label("월", 16f, true)
+        ml.setTextColor(Color.parseColor("#222222"))
+        ml.setPadding(dp(4), 0, 0, 0)
 
         row.addView(yearPicker)
-        row.addView(label("년", 16f, true).apply {
-            setTextColor(Color.parseColor("#222222"))
-            setPadding(dp(4), 0, dp(16), 0)
-        })
+        row.addView(yl)
         row.addView(monthPicker)
-        row.addView(label("월", 16f, true).apply {
-            setTextColor(Color.parseColor("#222222"))
-            setPadding(dp(4), 0, 0, 0)
-        })
+        row.addView(ml)
 
         AlertDialog.Builder(this)
             .setTitle("연·월 선택")
@@ -263,7 +263,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
@@ -313,18 +312,31 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (AlarmRinger.ringing) showRingingDialog()
         if (ready) {
             if (cur == 0) {
                 show(0)
-            } else {
-                WidgetProvider.refresh(this)
-                Weather.refresh(this) {
-                    runOnUiThread {
-                        if (cur == 0 && !isFinishing) show(0)
-                    }
+            }
+            WidgetProvider.refresh(this)
+            Weather.refresh(this) {
+                runOnUiThread {
+                    if (cur == 0 && !isFinishing) show(0)
                 }
             }
         }
+    }
+
+    private fun showRingingDialog() {
+        if (ringDialog?.isShowing == true) return
+        ringDialog = AlertDialog.Builder(this)
+            .setTitle("⏰ 알람이 울리고 있어요")
+            .setCancelable(false)
+            .setPositiveButton("끄기") { _, _ -> AlarmRinger.stopAll(this) }
+            .setNeutralButton("5분 뒤 다시") { _, _ ->
+                AlarmScheduler.snooze(this, "알람", 5)
+                AlarmRinger.stopAll(this)
+            }
+            .show()
     }
 
     private fun startVoice() {
@@ -333,9 +345,8 @@ class MainActivity : Activity() {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
         i.putExtra(RecognizerIntent.EXTRA_PROMPT, "예: 1분 후 약속 알람 울려줘")
         try {
-            @Suppress("DEPRECATION")
             startActivityForResult(i, REQ_VOICE)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             Toast.makeText(this, "이 폰에서 음성 인식을 쓸 수 없어요", Toast.LENGTH_SHORT).show()
         }
     }
@@ -346,15 +357,8 @@ class MainActivity : Activity() {
         i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "알람음 선택")
         i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
         i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmRinger.uri(this))
-        try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(i, REQ_RINGTONE)
-        } catch (_: Exception) {
-            Toast.makeText(this, "알람음 선택 화면을 열 수 없어요", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun banner(): View {
+        startActivityForResult(i, REQ_RINGTONE)
+    }    private fun banner(): View {
         val box = FrameLayout(this)
         val bgd = BgImage.drawable(this)
         if (bgd != null) {
@@ -367,14 +371,13 @@ class MainActivity : Activity() {
         }
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(20), dp(36), dp(20), dp(28))
+        col.setPadding(dp(20), dp(40), dp(20), 0)
         val t1 = label("DAYFLOW", 28f, true)
         t1.setTextColor(Color.WHITE)
         t1.setShadowLayer(6f, 0f, 2f, Color.parseColor("#66000000"))
         val t2 = label("오늘도, 더 나은 하루를 위해", 14f, false)
         t2.setTextColor(Color.WHITE)
         t2.setShadowLayer(6f, 0f, 2f, Color.parseColor("#66000000"))
-        t2.setPadding(0, dp(2), 0, 0)
         col.addView(t1)
         col.addView(t2)
         box.addView(col, FrameLayout.LayoutParams(-1, -2))
@@ -407,13 +410,11 @@ class MainActivity : Activity() {
 
         val w = label("☀ 오늘 날씨\n" + Weather.detail(this, y, m, d), 14f, false)
         w.setTextColor(Color.parseColor("#333333"))
-        w.setLineSpacing(0f, 1.2f)
         c.addView(w, wrap())
 
         val f = LinearLayout(this)
         f.orientation = LinearLayout.VERTICAL
         f.gravity = Gravity.END
-        f.setPadding(dp(10), 0, 0, 0)
         val a = label(if (Fortune.label.isEmpty()) "오늘의 운세(재미용)" else Fortune.label, 13f, false)
         a.setTextColor(Color.parseColor("#666666"))
         val b = label(Fortune.score(y, m, d, 0).toString() + "점", 24f, true)
@@ -468,6 +469,7 @@ class MainActivity : Activity() {
         sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
+        root.setPadding(0, 0, 0, dp(24))
         sv.addView(root)
 
         root.addView(banner(), LinearLayout.LayoutParams(-1, dp(170)))
@@ -483,10 +485,8 @@ class MainActivity : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
         val prev = label("‹", 28f, true)
         prev.gravity = Gravity.CENTER
-        prev.setTextColor(Color.parseColor("#26364A"))
         prev.setPadding(dp(14), 0, dp(14), 0)
         head.addView(prev)
-
         monthTitle = label("", 20f, true)
         monthTitle.gravity = Gravity.CENTER
         monthTitle.setTextColor(Color.parseColor("#222222"))
@@ -499,12 +499,11 @@ class MainActivity : Activity() {
         todayBtn.setPadding(dp(12), dp(5), dp(12), dp(5))
         todayBtn.setOnClickListener { goToday() }
         val tlp = LinearLayout.LayoutParams(-2, -2)
-        tlp.setMargins(0, 0, dp(4), 0)
+        tlp.setMargins(0, 0, dp(2), 0)
         head.addView(todayBtn, tlp)
 
         val next = label("›", 28f, true)
         next.gravity = Gravity.CENTER
-        next.setTextColor(Color.parseColor("#26364A"))
         next.setPadding(dp(14), 0, dp(14), 0)
         head.addView(next)
         cal.addView(head)
@@ -555,7 +554,6 @@ class MainActivity : Activity() {
         return sv
     }
 
-    
     private fun addDday() {
         val n = Calendar.getInstance()
         showScrollDateDialog(
@@ -586,124 +584,320 @@ class MainActivity : Activity() {
                 .show()
         }
     }
-    private fun drawMonth() {
-        if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
-        monthTitle.text = "${year}년 ${month}월"
-        gridBox.removeAllViews()
 
-        val firstCal = Calendar.getInstance()
-        firstCal.set(Calendar.YEAR, year)
-        firstCal.set(Calendar.MONTH, month - 1)
-        firstCal.set(Calendar.DAY_OF_MONTH, 1)
+    private fun clearAllDdays() {
+        getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
+        WidgetProvider.refresh(this)
+        show(4)
+    }
 
-        val startDow = firstCal.get(Calendar.DAY_OF_WEEK) - 1
-        val maxDay = daysInMonthOf(year, month)
+    private fun pickBirth() {
+        showScrollDateDialog("생일 선택 (위아래로 스크롤)", 1990, 1, 1) { yy, mm, dd ->
+            Fortune.setBirth(this, yy, mm, dd)
+            WidgetProvider.refresh(this)
+            show(4)
+        }
+    }    private fun group(root: LinearLayout, title: String): LinearLayout {
+        val t = label(title, 12f, true)
+        t.setTextColor(Color.parseColor("#8895A7"))
+        val tlp = LinearLayout.LayoutParams(-1, -2)
+        tlp.setMargins(dp(6), dp(20), 0, dp(6))
+        root.addView(t, tlp)
+        val c = card()
+        c.setPadding(dp(4), dp(2), dp(4), dp(2))
+        root.addView(c, LinearLayout.LayoutParams(-1, -2))
+        return c
+    }
 
-        val todayCal = Calendar.getInstance()
-        val isCurMonth = todayCal.get(Calendar.YEAR) == year &&
-            (todayCal.get(Calendar.MONTH) + 1) == month
-        val todayDay = todayCal.get(Calendar.DAY_OF_MONTH)
-
-        var day = 1
-        for (weekIdx in 0..5) {
-            if (day > maxDay) break
-            val row = LinearLayout(this)
-            row.orientation = LinearLayout.HORIZONTAL
-            row.setPadding(0, dp(3), 0, dp(3))
-
-            for (col in 0..6) {
-                if ((weekIdx == 0 && col < startDow) || day > maxDay) {
-                    row.addView(cellText("", 14f, "#000000", false), wrap())
-                } else {
-                    val d = day
-                    val textColor = when {
-                        isCurMonth && d == todayDay -> "#FFFFFF"
-                        col == 0 -> "#E53935"
-                        col == 6 -> "#1976D2"
-                        else -> "#222222"
-                    }
-                    val tvDay = cellText(d.toString(), 14f, textColor, isCurMonth && d == todayDay)
-                    tvDay.setPadding(0, dp(8), 0, dp(8))
-                    if (isCurMonth && d == todayDay) {
-                        tvDay.background = round("#2F7BE8", 12)
-                    }
-                    tvDay.setOnClickListener {
-                        Toast.makeText(this, "${year}년 ${month}월 ${d}일", Toast.LENGTH_SHORT).show()
-                    }
-                    row.addView(tvDay, wrap())
-                    day++
-                }
-            }
-            gridBox.addView(row)
+    private fun row(card: LinearLayout, icon: String, title: String, value: String, last: Boolean, action: () -> Unit) {
+        val r = LinearLayout(this)
+        r.orientation = LinearLayout.HORIZONTAL
+        r.gravity = Gravity.CENTER_VERTICAL
+        r.setPadding(dp(12), dp(15), dp(12), dp(15))
+        val i = label(icon, 16f, false)
+        i.setPadding(0, 0, dp(12), 0)
+        r.addView(i)
+        val t = label(title, 14.5f, true)
+        t.setTextColor(Color.parseColor("#26364A"))
+        r.addView(t, wrap())
+        if (value.isNotEmpty()) {
+            val v = label(value, 12.5f, false)
+            v.setTextColor(Color.parseColor("#8895A7"))
+            v.setPadding(dp(8), 0, dp(6), 0)
+            r.addView(v)
+        }
+        val a = label("›", 18f, true)
+        a.setTextColor(Color.parseColor("#B3BECC"))
+        r.addView(a)
+        r.setOnClickListener { action() }
+        card.addView(r, LinearLayout.LayoutParams(-1, -2))
+        if (!last) {
+            val line = View(this)
+            line.setBackgroundColor(Color.parseColor("#EDF1F6"))
+            val llp = LinearLayout.LayoutParams(-1, dp(1))
+            llp.setMargins(dp(12), 0, dp(12), 0)
+            card.addView(line, llp)
         }
     }
 
-    private fun show(index: Int) {
-        cur = index
-        if (!::pages.isInitialized) return
-        pages.removeAllViews()
-        when (index) {
-            0 -> pages.addView(buildHome(), FrameLayout.LayoutParams(-1, -1))
-            1 -> pages.addView(DiaryView.build(this), FrameLayout.LayoutParams(-1, -1))
-            else -> pages.addView(buildHome(), FrameLayout.LayoutParams(-1, -1))
+    private fun buildMy(): View {
+        val sv = ScrollView(this)
+        sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setPadding(dp(16), dp(40), dp(16), dp(30))
+        sv.addView(root)
+        root.addView(label("MY", 26f, true))
+
+        val g1 = group(root, "알림 · 일정")
+        row(g1, "🎤", "말로 일정 추가", "알람 포함", false) { startVoice() }
+        row(g1, "🔔", "알람음", AlarmRinger.name(this), false) { pickRingtone() }
+        row(g1, "📳", "진동", if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐", false) {
+            AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
+            show(4)
         }
-        if (::tabs.isInitialized) {
-            for (i in tabs.indices) {
-                tabs[i].alpha = if (i == index) 1f else 0.55f
+        row(g1, "⏰", "알람 테스트", "10초 뒤 울림", false) {
+            AlarmScheduler.set(this, 1, System.currentTimeMillis() + 10_000L, "알람 테스트")
+            Toast.makeText(this, "10초 뒤에 알람이 울려요", Toast.LENGTH_SHORT).show()
+        }
+        row(g1, "🔕", "울리는 알람 끄기", "", true) {
+            AlarmRinger.stopAll(this)
+            Toast.makeText(this, "알람을 껐어요", Toast.LENGTH_SHORT).show()
+        }
+
+        val g2 = group(root, "내 정보")
+        val hasBirth = Fortune.label.isNotEmpty()
+        row(g2, "🎂", "생일", if (hasBirth) Fortune.label else "미등록", false) { pickBirth() }
+        row(g2, "📍", "날씨 지역", Weather.names[Weather.city(this)], !hasBirth) {
+            AlertDialog.Builder(this)
+                .setTitle("날씨 지역 선택")
+                .setItems(Weather.names) { _, which ->
+                    Weather.setCity(this, which)
+                    Weather.refresh(this) {
+                        runOnUiThread { if (cur == 0 && !isFinishing) show(0) }
+                    }
+                    show(4)
+                }
+                .show()
+        }
+        if (hasBirth) {
+            row(g2, "✕", "생일 지우기", "", true) {
+                Fortune.clearBirth(this)
+                WidgetProvider.refresh(this)
+                show(4)
             }
         }
+
+        val g3 = group(root, "D-day")
+        val nx = Extra.ddayNext(this)
+        row(g3, "📌", "D-day 등록", nx ?: "", false) { addDday() }
+        row(g3, "🗑", "D-day 모두 지우기", "", true) { clearAllDdays() }
+
+        val g4 = group(root, "데이터 · 화면")
+        row(g4, "💾", "백업 내보내기", "", false) { Backup.export(this) }
+        row(g4, "📥", "백업 불러오기", "", false) { Backup.import(this) { show(4) } }
+        row(g4, "🖼", "홈 배너 사진", "", false) {
+            val i = Intent(Intent.ACTION_GET_CONTENT)
+            i.type = "image/*"
+            startActivityForResult(i, REQ_PICK_BANNER)
+        }
+        row(g4, "↺", "배너 기본값으로", "매일 랜덤", true) {
+            BgImage.clear(this)
+            show(4)
+        }
+
+        val note = label("운세 점수는 재미로 보는 샘플이에요.\n홈 위젯: 바탕화면 길게 누르기 → 위젯 → DAYFLOW", 12f, false)
+        note.setTextColor(Color.parseColor("#8895A7"))
+        note.setPadding(dp(6), dp(20), 0, 0)
+        root.addView(note)
+        return sv
+    }
+
+    private fun show(i: Int) {
+        cur = i
+        pages.removeAllViews()
+        val v: View = when (i) {
+            0 -> buildHome()
+            1 -> MemoView.build(this)
+            2 -> MusicView.build(this)
+            3 -> DiaryView.build(this)
+            else -> buildMy()
+        }
+        pages.addView(v, FrameLayout.LayoutParams(-1, -1))
+        for (j in 0..4) {
+            if (j == i) {
+                tabs[j].setTextColor(Color.parseColor("#25477D"))
+                tabs[j].background = engraved(0, 16)
+            } else {
+                tabs[j].setTextColor(Color.parseColor("#6B7A90"))
+                tabs[j].background = null
+            }
+        }
+    }
+
+    private fun setRail(open: Boolean) {
+        getSharedPreferences("dayflow_ui", MODE_PRIVATE).edit().putBoolean("rail", open).apply()
+        rail.visibility = if (open) View.VISIBLE else View.GONE
+        openBtn.visibility = if (open) View.GONE else View.VISIBLE
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        resetToday()
 
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(Color.parseColor("#F4F7FB"))
-
-        pages = FrameLayout(this)
-        root.addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        rail = LinearLayout(this)
-        rail.orientation = LinearLayout.HORIZONTAL
-        rail.setPadding(dp(12), dp(8), dp(12), dp(12))
-        rail.setBackgroundColor(Color.WHITE)
-
-        val tabNames = arrayOf("홈", "일기", "음성", "알람", "MY")
-        tabs = ArrayList()
-        for (i in tabNames.indices) {
-            val btn = label(tabNames[i], 13f, true)
-            btn.gravity = Gravity.CENTER
-            styleButton(btn, i, 12)
-            btn.setPadding(0, dp(10), 0, dp(10))
-            btn.setOnClickListener {
-                when (i) {
-                    2 -> startVoice()
-                    3 -> pickRingtone()
-                    else -> show(i)
-                }
-            }
-            tabs.add(btn)
-            val lp = wrap()
-            lp.setMargins(dp(3), 0, dp(3), 0)
-            rail.addView(btn, lp)
+        val crashPrefs = getSharedPreferences("crash", MODE_PRIVATE)
+        val crash = crashPrefs.getString("msg", null)
+        if (crash != null) {
+            crashPrefs.edit().clear().apply()
+            val tv = TextView(this)
+            tv.text = crash
+            tv.setPadding(40, 100, 40, 40)
+            setContentView(tv)
+            return
+        }
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            val st = e.stackTrace.take(8).joinToString("\n")
+            getSharedPreferences("crash", MODE_PRIVATE).edit()
+                .putString("msg", e.toString() + "\n" + st).apply()
+            android.os.Process.killProcess(android.os.Process.myPid())
         }
 
-        openBtn = label("열기", 12f, true)
-        root.addView(rail, LinearLayout.LayoutParams(-1, -2))
+        Fortune.load(this)
 
-        setContentView(root)
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
+        }
+
+        resetToday()
+
+        pages = FrameLayout(this)
+
+        rail = LinearLayout(this)
+        rail.orientation = LinearLayout.VERTICAL
+        rail.gravity = Gravity.CENTER_HORIZONTAL
+        rail.background = round("#FFFFFF", 26)
+        rail.elevation = dp(10).toFloat()
+        rail.setPadding(dp(4), dp(10), dp(4), dp(10))
+
+        val fold = label("«", 18f, true)
+        fold.gravity = Gravity.CENTER
+        fold.setTextColor(Color.parseColor("#6B7A90"))
+        fold.setPadding(0, dp(4), 0, dp(8))
+        fold.setOnClickListener { setRail(false) }
+        rail.addView(fold, LinearLayout.LayoutParams(dp(54), -2))
+
+        val tabNames = arrayOf("🏠\n홈", "📝\n메모", "🎵\n음악", "📖\n일기", "👤\nMY")
+        tabs = ArrayList()
+        for (i in 0..4) {
+            val t = label(tabNames[i], 11f, true)
+            t.gravity = Gravity.CENTER
+            t.setPadding(0, dp(10), 0, dp(10))
+            val tl = LinearLayout.LayoutParams(dp(54), -2)
+            tl.setMargins(0, dp(3), 0, dp(3))
+            rail.addView(t, tl)
+            tabs.add(t)
+            t.setOnClickListener {
+                if (i == 0) resetToday()
+                show(i)
+            }
+        }
+
+        openBtn = label("»", 20f, true)
+        openBtn.gravity = Gravity.CENTER
+        openBtn.setTextColor(Color.parseColor("#25477D"))
+        openBtn.background = engraved(0, 14)
+        openBtn.elevation = dp(6).toFloat()
+        openBtn.setOnClickListener { setRail(true) }
+
+        val outer = LinearLayout(this)
+        outer.orientation = LinearLayout.HORIZONTAL
+        val rlp = LinearLayout.LayoutParams(-2, -2)
+        rlp.gravity = Gravity.CENTER_VERTICAL
+        rlp.setMargins(dp(6), dp(30), 0, dp(10))
+        outer.addView(rail, rlp)
+        val olp = LinearLayout.LayoutParams(dp(28), dp(56))
+        olp.gravity = Gravity.CENTER_VERTICAL
+        olp.setMargins(dp(4), 0, 0, 0)
+        outer.addView(openBtn, olp)
+        outer.addView(pages, LinearLayout.LayoutParams(0, -1, 1f))
+        setContentView(outer)
+
+        setRail(getSharedPreferences("dayflow_ui", MODE_PRIVATE).getBoolean("rail", true))
+
         ready = true
         show(0)
+        WidgetProvider.refresh(this)
+        Weather.refresh(this) {
+            runOnUiThread {
+                if (cur == 0 && !isFinishing) show(0)
+            }
+        }
+    }
+
+    private fun drawMonth() {
+        if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
+        monthTitle.text = year.toString() + "년 " + month + "월"
+        gridBox.removeAllViews()
+
+        val first = Calendar.getInstance()
+        first.set(year, month - 1, 1, 12, 0, 0)
+        val startOffset = first.get(Calendar.DAY_OF_WEEK) - 1
+        val daysInMonth = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+        val today = Calendar.getInstance()
+        val ty = today.get(Calendar.YEAR)
+        val tm = today.get(Calendar.MONTH) + 1
+        val td = today.get(Calendar.DAY_OF_MONTH)
+
+        todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
+
+        var day = 1 - startOffset
+        while (day <= daysInMonth) {
+            val weekRow = LinearLayout(this)
+            weekRow.orientation = LinearLayout.HORIZONTAL
+            for (col in 0..6) {
+                val cell = LinearLayout(this)
+                cell.orientation = LinearLayout.VERTICAL
+                cell.gravity = Gravity.CENTER_HORIZONTAL
+                cell.setPadding(0, dp(6), 0, dp(6))
+                if (day in 1..daysInMonth) {
+                    val d = day
+                    val holiday = CalData.holidayOf(year, month, d)
+                    val isToday = year == ty && month == tm && d == td
+                    var color = "#222222"
+                    if (col == 0 || holiday != null) color = "#E53935"
+                    else if (col == 6) color = "#1976D2"
+                    if (isToday) color = "#1F4E99"
+
+                    val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
+                    val dot = if (hasEvent) "●" else " "
+                    val pin = if (Extra.ddayGet(this, year, month, d) != null) "📌" else ""
+                    val wcolor = if (isToday) "#1F4E99" else "#1976D2"
+                    val scolor = if (isToday) "#1F4E99" else "#7A5AE0"
+
+                    cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
+                    cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
+                    cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
+
+                    if (isToday) cell.background = engraved(0, 12)
+                    cell.setOnClickListener {
+                        val i = Intent(this, DayActivity::class.java)
+                        i.putExtra("y", year)
+                        i.putExtra("m", month)
+                        i.putExtra("d", d)
+                        startActivity(i)
+                    }
+                }
+                weekRow.addView(cell, wrap())
+                day += 1
+            }
+            gridBox.addView(weekRow)
+        }
     }
 
     companion object {
-        private const val REQ_PICK_BANNER = 1001
-        private const val REQ_VOICE = 1002
-        private const val REQ_RINGTONE = 1003
-        private const val REQ_NOTIFICATION = 1004
+        private const val REQ_NOTIFICATION = 1
+        private const val REQ_PICK_BANNER = 77
+        private const val REQ_VOICE = 55
+        private const val REQ_RINGTONE = 88
     }
 }
-
-
