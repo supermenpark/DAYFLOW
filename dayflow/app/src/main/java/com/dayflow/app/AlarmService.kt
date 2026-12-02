@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.IBinder
 
@@ -32,7 +34,7 @@ class AlarmService : Service() {
 
         val ring = Intent(this, AlarmRingActivity::class.java)
         ring.putExtra("title", title)
-        ring.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ring.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val full = PendingIntent.getActivity(this, 1, ring, PendingIntent.FLAG_UPDATE_CURRENT or imm)
 
         val stop = Intent(this, AlarmService::class.java)
@@ -48,9 +50,27 @@ class AlarmService : Service() {
             .setOngoing(true)
             .setContentIntent(full)
             .setFullScreenIntent(full, true)
-            .addAction(Notification.Action.Builder(null, "끄기", stopPi).build())
 
-        startForeground(77, b.build())
+        if (Build.VERSION.SDK_INT >= 23) {
+            val icon = Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel)
+            b.addAction(Notification.Action.Builder(icon, "끄기", stopPi).build())
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(77, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(77, b.build())
+            }
+        } catch (e: Exception) {
+            // 알림 표시에 실패해도 소리는 울리게 계속 진행
+        }
+
+        // 알람 화면 직접 열기 (막히면 알림을 눌러서 열 수 있음)
+        try {
+            startActivity(ring)
+        } catch (e: Exception) { }
+
         AlarmRinger.start(this)
         return START_NOT_STICKY
     }
