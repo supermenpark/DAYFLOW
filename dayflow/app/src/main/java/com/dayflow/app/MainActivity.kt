@@ -87,7 +87,6 @@ class MainActivity : Activity() {
         return g
     }
 
-    // ===== 음각 그라데이션 버튼 =====
     private fun engraved(tint: Int, radiusDp: Int = 14): Drawable {
         val top: String
         val bottom: String
@@ -136,7 +135,6 @@ class MainActivity : Activity() {
         v.stateListAnimator = null
     }
 
-    // ===== 오늘로 돌아가기 =====
     private fun resetToday() {
         val n = Calendar.getInstance()
         year = n.get(Calendar.YEAR)
@@ -328,7 +326,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 알람이 울리는 중에 앱을 열면 끌 수 있는 창을 보여준다 */
     private fun showRingingDialog() {
         if (ringDialog?.isShowing == true) return
         ringDialog = AlertDialog.Builder(this)
@@ -598,7 +595,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // ===== MY: 그룹 카드 + 한 줄 항목 =====
     private fun group(root: LinearLayout, title: String): LinearLayout {
         val t = label(title, 12f, true)
         t.setTextColor(Color.parseColor("#8895A7"))
@@ -651,7 +647,6 @@ class MainActivity : Activity() {
         sv.addView(root)
         root.addView(label("MY", 26f, true))
 
-        // 1) 알림 · 일정
         val g1 = group(root, "알림 · 일정")
         row(g1, "🎤", "말로 일정 추가", "알람 포함", false) { startVoice() }
         row(g1, "🔔", "알람음", AlarmRinger.name(this), false) { pickRingtone() }
@@ -668,7 +663,6 @@ class MainActivity : Activity() {
             Toast.makeText(this, "알람을 껐어요", Toast.LENGTH_SHORT).show()
         }
 
-        // 2) 내 정보
         val g2 = group(root, "내 정보")
         val hasBirth = Fortune.label.isNotEmpty()
         row(g2, "🎂", "생일", if (hasBirth) Fortune.label else "미등록", false) { pickBirth() }
@@ -692,13 +686,11 @@ class MainActivity : Activity() {
             }
         }
 
-        // 3) D-day
         val g3 = group(root, "D-day")
         val nx = Extra.ddayNext(this)
         row(g3, "📌", "D-day 등록", nx ?: "", false) { addDday() }
         row(g3, "🗑", "D-day 모두 지우기", "", true) { clearAllDdays() }
 
-        // 4) 데이터 · 화면
         val g4 = group(root, "데이터 · 화면")
         row(g4, "💾", "백업 내보내기", "", false) { Backup.export(this) }
         row(g4, "📥", "백업 불러오기", "", false) { Backup.import(this) { show(4) } }
