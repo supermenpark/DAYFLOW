@@ -583,3 +583,5 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton("취소", null)
                 .show
+
+https://github.com/supermenpark/DAYFLOW/commit/69b941c4dc08a9fb15f4f0601c005ddb0adabdcc](https://github.com/supermenpark/DAYFLOW/commit/69b941c4dc08a9fb15f4f0601c005ddb0adabdcc
