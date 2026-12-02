@@ -555,6 +555,7 @@ class MainActivity : Activity() {
         return sv
     }
 
+    
     private fun addDday() {
         val n = Calendar.getInstance()
         showScrollDateDialog(
@@ -563,10 +564,10 @@ class MainActivity : Activity() {
             n.get(Calendar.MONTH) + 1,
             n.get(Calendar.DAY_OF_MONTH)
         ) { yy, mm, dd ->
-            val container = FrameLayout(this)
-            container.setPadding(dp(20), dp(8), dp(20), 0)
             val e = EditText(this)
             e.hint = "이름 (예: 여행, 시험)"
+            val container = FrameLayout(this)
+            container.setPadding(dp(20), dp(8), dp(20), 0)
             container.addView(e, FrameLayout.LayoutParams(-1, -2))
             AlertDialog.Builder(this)
                 .setTitle("D-day 이름")
@@ -582,11 +583,9 @@ class MainActivity : Activity() {
                     }
                 }
                 .setNegativeButton("취소", null)
-                .show
-
-()
+                .show()
+        }
     }
-
     private fun drawMonth() {
         if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
         monthTitle.text = "${year}년 ${month}월"
