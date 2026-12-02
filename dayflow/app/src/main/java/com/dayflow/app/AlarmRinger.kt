@@ -1,6 +1,7 @@
 package com.dayflow.app
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
@@ -9,6 +10,9 @@ import android.os.Vibrator
 
 object AlarmRinger {
     private var player: MediaPlayer? = null
+
+    @Volatile
+    var ringing = false
 
     private fun p(c: Context) = c.getSharedPreferences("dayflow_alarm", Context.MODE_PRIVATE)
 
@@ -35,6 +39,7 @@ object AlarmRinger {
     /** 끌 때까지 계속 반복 재생 */
     fun start(c: Context) {
         stop(c)
+        ringing = true
         try {
             val m = MediaPlayer()
             m.setDataSource(c, uri(c))
@@ -59,6 +64,7 @@ object AlarmRinger {
     }
 
     fun stop(c: Context) {
+        ringing = false
         try {
             player?.stop()
             player?.release()
@@ -66,5 +72,15 @@ object AlarmRinger {
         player = null
         @Suppress("DEPRECATION")
         (c.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel()
+    }
+
+    /** 소리, 진동, 알람 서비스까지 전부 끄기 */
+    fun stopAll(c: Context) {
+        stop(c)
+        try {
+            val s = Intent(c, AlarmService::class.java)
+            s.action = "STOP"
+            c.startService(s)
+        } catch (e: Exception) { }
     }
 }
