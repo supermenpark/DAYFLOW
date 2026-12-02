@@ -584,4 +584,126 @@ class MainActivity : Activity() {
                 .setNegativeButton("취소", null)
                 .show
 
-https://github.com/supermenpark/DAYFLOW/commit/69b941c4dc08a9fb15f4f0601c005ddb0adabdcc](https://github.com/supermenpark/DAYFLOW/commit/69b941c4dc08a9fb15f4f0601c005ddb0adabdcc
+()
+    }
+
+    private fun drawMonth() {
+        if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
+        monthTitle.text = "${year}년 ${month}월"
+        gridBox.removeAllViews()
+
+        val firstCal = Calendar.getInstance()
+        firstCal.set(Calendar.YEAR, year)
+        firstCal.set(Calendar.MONTH, month - 1)
+        firstCal.set(Calendar.DAY_OF_MONTH, 1)
+
+        val startDow = firstCal.get(Calendar.DAY_OF_WEEK) - 1
+        val maxDay = daysInMonthOf(year, month)
+
+        val todayCal = Calendar.getInstance()
+        val isCurMonth = todayCal.get(Calendar.YEAR) == year &&
+            (todayCal.get(Calendar.MONTH) + 1) == month
+        val todayDay = todayCal.get(Calendar.DAY_OF_MONTH)
+
+        var day = 1
+        for (weekIdx in 0..5) {
+            if (day > maxDay) break
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.setPadding(0, dp(3), 0, dp(3))
+
+            for (col in 0..6) {
+                if ((weekIdx == 0 && col < startDow) || day > maxDay) {
+                    row.addView(cellText("", 14f, "#000000", false), wrap())
+                } else {
+                    val d = day
+                    val textColor = when {
+                        isCurMonth && d == todayDay -> "#FFFFFF"
+                        col == 0 -> "#E53935"
+                        col == 6 -> "#1976D2"
+                        else -> "#222222"
+                    }
+                    val tvDay = cellText(d.toString(), 14f, textColor, isCurMonth && d == todayDay)
+                    tvDay.setPadding(0, dp(8), 0, dp(8))
+                    if (isCurMonth && d == todayDay) {
+                        tvDay.background = round("#2F7BE8", 12)
+                    }
+                    tvDay.setOnClickListener {
+                        Toast.makeText(this, "${year}년 ${month}월 ${d}일", Toast.LENGTH_SHORT).show()
+                    }
+                    row.addView(tvDay, wrap())
+                    day++
+                }
+            }
+            gridBox.addView(row)
+        }
+    }
+
+    private fun show(index: Int) {
+        cur = index
+        if (!::pages.isInitialized) return
+        pages.removeAllViews()
+        when (index) {
+            0 -> pages.addView(buildHome(), FrameLayout.LayoutParams(-1, -1))
+            1 -> pages.addView(DiaryView.build(this), FrameLayout.LayoutParams(-1, -1))
+            else -> pages.addView(buildHome(), FrameLayout.LayoutParams(-1, -1))
+        }
+        if (::tabs.isInitialized) {
+            for (i in tabs.indices) {
+                tabs[i].alpha = if (i == index) 1f else 0.55f
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        resetToday()
+
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setBackgroundColor(Color.parseColor("#F4F7FB"))
+
+        pages = FrameLayout(this)
+        root.addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        rail = LinearLayout(this)
+        rail.orientation = LinearLayout.HORIZONTAL
+        rail.setPadding(dp(12), dp(8), dp(12), dp(12))
+        rail.setBackgroundColor(Color.WHITE)
+
+        val tabNames = arrayOf("홈", "일기", "음성", "알람", "MY")
+        tabs = ArrayList()
+        for (i in tabNames.indices) {
+            val btn = label(tabNames[i], 13f, true)
+            btn.gravity = Gravity.CENTER
+            styleButton(btn, i, 12)
+            btn.setPadding(0, dp(10), 0, dp(10))
+            btn.setOnClickListener {
+                when (i) {
+                    2 -> startVoice()
+                    3 -> pickRingtone()
+                    else -> show(i)
+                }
+            }
+            tabs.add(btn)
+            val lp = wrap()
+            lp.setMargins(dp(3), 0, dp(3), 0)
+            rail.addView(btn, lp)
+        }
+
+        openBtn = label("열기", 12f, true)
+        root.addView(rail, LinearLayout.LayoutParams(-1, -2))
+
+        setContentView(root)
+        ready = true
+        show(0)
+    }
+
+    companion object {
+        private const val REQ_PICK_BANNER = 1001
+        private const val REQ_VOICE = 1002
+        private const val REQ_RINGTONE = 1003
+        private const val REQ_NOTIFICATION = 1004
+    }
+}
+
