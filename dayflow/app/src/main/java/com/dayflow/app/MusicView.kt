@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
@@ -43,6 +45,46 @@ object MusicView {
         g.setColor(Color.parseColor(color))
         g.cornerRadius = dp(c, r).toFloat()
         return g
+    }
+
+    // 음각 그라데이션 배경 (MY 화면과 같은 스타일)
+    private fun engraved(c: Context, radiusDp: Int, top: String, bottom: String, edge: String): Drawable {
+        val r = dp(c, radiusDp).toFloat()
+
+        val highlight = GradientDrawable()
+        highlight.setColor(Color.WHITE)
+        highlight.cornerRadius = r
+
+        val body = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
+        )
+        body.cornerRadius = r
+        body.setStroke(dp(c, 1), Color.parseColor(edge))
+
+        val innerShadow = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.argb(38, 70, 100, 150), Color.TRANSPARENT)
+        )
+        innerShadow.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+
+        val layers = LayerDrawable(arrayOf<Drawable>(highlight, body, innerShadow))
+        layers.setLayerInset(0, 0, dp(c, 1), 0, 0)
+        layers.setLayerInset(1, 0, 0, 0, dp(c, 1))
+        layers.setLayerInset(2, dp(c, 1), dp(c, 1), dp(c, 1), 0)
+        layers.setLayerHeight(2, dp(c, 7))
+        layers.setLayerGravity(2, Gravity.TOP)
+        return layers
+    }
+
+    // 주요 버튼용 음각
+    private fun engravedMain(c: Context, radiusDp: Int): Drawable {
+        return engraved(c, radiusDp, "#D3E2F8", "#EAF2FD", "#B7CBEA")
+    }
+
+    // 보조 버튼, 선택 안 된 칩용 더 연한 음각
+    private fun engravedSoft(c: Context, radiusDp: Int): Drawable {
+        return engraved(c, radiusDp, "#E6EEFA", "#F7FAFE", "#CFDAEC")
     }
 
     private fun prefs(c: Context) =
@@ -109,16 +151,12 @@ object MusicView {
         }
     }
 
-    private fun pill(c: Context, text: String, top: String, bottom: String): TextView {
-        val b = tv(c, text, 15f, true, "#FFFFFF")
+    // 큰 알약 버튼 (main=true: 진한 글씨, false: 더 연한 보조 버튼)
+    private fun pill(c: Context, text: String, main: Boolean): TextView {
+        val b = tv(c, text, 15f, true, if (main) "#25477D" else "#4A6A99")
         b.gravity = Gravity.CENTER
-        val g = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
-        )
-        g.cornerRadius = dp(c, 26).toFloat()
-        b.background = g
-        b.elevation = dp(c, 4).toFloat()
+        b.background = if (main) engravedMain(c, 26) else engravedSoft(c, 26)
+        b.setShadowLayer(1f, 0f, 1f, Color.WHITE)
         b.setPadding(0, dp(c, 14), 0, dp(c, 14))
         return b
     }
@@ -157,16 +195,18 @@ object MusicView {
         col.addView(tv(c, sub, 12f, false, "#8895A7"))
         outer.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
 
-        val play = tv(c, "▶", 16f, true, "#FFFFFF")
+        // 재생 버튼 (음각)
+        val play = tv(c, "▶", 15f, true, "#25477D")
         play.gravity = Gravity.CENTER
-        play.background = shape(c, accent, 20)
+        play.background = engravedMain(c, 20)
         val plp = LinearLayout.LayoutParams(dp(c, 40), dp(c, 40))
         plp.setMargins(0, 0, dp(c, 8), 0)
         outer.addView(play, plp)
 
-        val del = tv(c, "✕", 15f, true, "#8895A7")
+        // 삭제 버튼 (더 연한 음각)
+        val del = tv(c, "✕", 14f, true, "#7C8DA6")
         del.gravity = Gravity.CENTER
-        del.background = shape(c, "#EEF2F7", 20)
+        del.background = engravedSoft(c, 20)
         val dlp = LinearLayout.LayoutParams(dp(c, 34), dp(c, 34))
         dlp.setMargins(0, 0, dp(c, 10), 0)
         outer.addView(del, dlp)
@@ -197,7 +237,7 @@ object MusicView {
 
     fun build(c: Context): ScrollView {
         val sv = ScrollView(c)
-        sv.setBackgroundColor(Color.parseColor("#F6F9FD"))
+        sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
         val root = LinearLayout(c)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(c, 16), dp(c, 40), dp(c, 16), dp(c, 24))
@@ -208,7 +248,7 @@ object MusicView {
         val all = load(c)
         val names = lists(c)
 
-        val pickBtn = pill(c, "📂  폰 음악에서 담기", "#B58CF0", "#7C4DDB")
+        val pickBtn = pill(c, "📂  폰 음악에서 담기", true)
         pickBtn.setOnClickListener {
             val a = c as Activity
             val openList = {
@@ -227,7 +267,7 @@ object MusicView {
         plp2.setMargins(0, dp(c, 16), 0, dp(c, 10))
         root.addView(pickBtn, plp2)
 
-        val yt = pill(c, "유튜브 뮤직 열기", "#FF8A9B", "#E0526F")
+        val yt = pill(c, "유튜브 뮤직 열기", false)
         yt.setOnClickListener { open(c, "", "https://music.youtube.com") }
         val ylp = LinearLayout.LayoutParams(-1, -2)
         ylp.setMargins(0, 0, 0, dp(c, 12))
@@ -243,8 +283,9 @@ object MusicView {
         tabs.addAll(names)
         for (n in tabs) {
             val sel = n == current
-            val chip = tv(c, n, 13f, true, if (sel) "#FFFFFF" else "#2F7BE8")
-            chip.background = shape(c, if (sel) "#2F7BE8" else "#E4EEFC", 18)
+            val chip = tv(c, n, 13f, true, if (sel) "#25477D" else "#6B7F9E")
+            chip.background = if (sel) engravedMain(c, 18) else engravedSoft(c, 18)
+            chip.setShadowLayer(1f, 0f, 1f, Color.WHITE)
             chip.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8))
             chip.setOnClickListener {
                 current = n
@@ -254,8 +295,9 @@ object MusicView {
             clp.setMargins(0, 0, dp(c, 8), 0)
             chipRow.addView(chip, clp)
         }
-        val newChip = tv(c, "＋ 새 리스트", 13f, true, "#8A55D8")
-        newChip.background = shape(c, "#EFE8FB", 18)
+        val newChip = tv(c, "＋ 새 리스트", 13f, true, "#6B7F9E")
+        newChip.background = engravedSoft(c, 18)
+        newChip.setShadowLayer(1f, 0f, 1f, Color.WHITE)
         newChip.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8))
         newChip.setOnClickListener {
             val e = EditText(c)
@@ -314,7 +356,7 @@ object MusicView {
         ilp.setMargins(0, dp(c, 8), 0, 0)
         form.addView(tIn, ilp)
         form.addView(lIn, ilp)
-        val add = pill(c, "＋  저장", "#5CB8FF", "#2F86EA")
+        val add = pill(c, "＋  저장", true)
         val alp = LinearLayout.LayoutParams(-1, -2)
         alp.setMargins(0, dp(c, 12), 0, 0)
         form.addView(add, alp)
