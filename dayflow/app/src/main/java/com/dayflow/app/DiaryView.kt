@@ -5,7 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -79,6 +81,44 @@ object DiaryView {
         g.setColor(Color.parseColor(color))
         g.cornerRadius = dp(c, r).toFloat()
         return g
+    }
+
+    // 음각 그라데이션 배경 (MY 화면과 같은 스타일)
+    private fun engraved(c: Context, radiusDp: Int, top: String, bottom: String, edge: String): Drawable {
+        val r = dp(c, radiusDp).toFloat()
+
+        val highlight = GradientDrawable()
+        highlight.setColor(Color.WHITE)
+        highlight.cornerRadius = r
+
+        val body = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
+        )
+        body.cornerRadius = r
+        body.setStroke(dp(c, 1), Color.parseColor(edge))
+
+        val innerShadow = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.argb(38, 70, 100, 150), Color.TRANSPARENT)
+        )
+        innerShadow.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+
+        val layers = LayerDrawable(arrayOf<Drawable>(highlight, body, innerShadow))
+        layers.setLayerInset(0, 0, dp(c, 1), 0, 0)
+        layers.setLayerInset(1, 0, 0, 0, dp(c, 1))
+        layers.setLayerInset(2, dp(c, 1), dp(c, 1), dp(c, 1), 0)
+        layers.setLayerHeight(2, dp(c, 7))
+        layers.setLayerGravity(2, Gravity.TOP)
+        return layers
+    }
+
+    private fun engravedMain(c: Context, radiusDp: Int): Drawable {
+        return engraved(c, radiusDp, "#D3E2F8", "#EAF2FD", "#B7CBEA")
+    }
+
+    private fun engravedSoft(c: Context, radiusDp: Int): Drawable {
+        return engraved(c, radiusDp, "#E6EEFA", "#F7FAFE", "#CFDAEC")
     }
 
     private fun save(c: Context, k: String, text: String) {
@@ -182,15 +222,21 @@ object DiaryView {
         }
 
         if (key != todayKey) {
-            val back = tv(c, "오늘로 돌아가기", 12f, true, "#2F7BE8")
+            // 오늘로 돌아가기 (음각 칩)
+            val back = tv(c, "오늘로 돌아가기", 12f, true, "#25477D")
             back.gravity = Gravity.CENTER
-            back.setPadding(0, dp(c, 6), 0, 0)
+            back.background = engravedMain(c, 16)
+            back.setShadowLayer(1f, 0f, 1f, Color.WHITE)
+            back.setPadding(dp(c, 16), dp(c, 7), dp(c, 16), dp(c, 7))
             back.setOnClickListener {
                 save(c, key, input.text.toString())
                 key = todayKey
                 refresh(c, sv)
             }
-            paper.addView(back)
+            val blp = LinearLayout.LayoutParams(-2, -2)
+            blp.gravity = Gravity.CENTER_HORIZONTAL
+            blp.setMargins(0, dp(c, 8), 0, 0)
+            paper.addView(back, blp)
         }
 
         val moodRow = LinearLayout(c)
@@ -200,7 +246,7 @@ object DiaryView {
             val t = tv(c, Extra.moods[i], 26f, false, "#000000")
             t.gravity = Gravity.CENTER
             t.setPadding(0, dp(c, 8), 0, dp(c, 8))
-            if (cur == i) t.background = shape(c, "#E4EEFC", 14)
+            if (cur == i) t.background = engravedMain(c, 14)
             t.setOnClickListener {
                 save(c, key, input.text.toString())
                 Extra.setMood(c, key, if (Extra.mood(c, key) == i) -1 else i)
@@ -236,9 +282,16 @@ object DiaryView {
         plp.setMargins(0, dp(c, 14), 0, dp(c, 14))
         root.addView(paper, plp)
 
+        // 저장 버튼 (음각)
         val saveBtn = Button(c)
         saveBtn.text = "일기 저장하기"
-        Ui.style(c, saveBtn, 0)
+        saveBtn.textSize = 16f
+        saveBtn.setTypeface(null, Typeface.BOLD)
+        saveBtn.isAllCaps = false
+        saveBtn.setTextColor(Color.parseColor("#25477D"))
+        saveBtn.setShadowLayer(1f, 0f, 1f, Color.WHITE)
+        saveBtn.background = engravedMain(c, 26)
+        saveBtn.stateListAnimator = null
         saveBtn.setOnClickListener {
             save(c, key, input.text.toString())
             val imm = c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -288,7 +341,7 @@ object DiaryView {
             val mi = Extra.mood(c, k)
             val row = LinearLayout(c)
             row.orientation = LinearLayout.VERTICAL
-            row.background = shape(c, if (k == key) "#E4EEFC" else "#FFFFFF", 14)
+            row.background = if (k == key) engravedMain(c, 14) else shape(c, "#FFFFFF", 14)
             row.elevation = dp(c, 2).toFloat()
             row.setPadding(dp(c, 14), dp(c, 10), dp(c, 14), dp(c, 10))
             row.addView(tv(c, (if (mi >= 0) Extra.moods[mi] + " " else "") + short(k), 13f, true, "#2F7BE8"))
@@ -305,5 +358,3 @@ object DiaryView {
         return sv
     }
 }
-
-
