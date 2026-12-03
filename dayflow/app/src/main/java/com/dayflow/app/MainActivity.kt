@@ -87,6 +87,17 @@ class MainActivity : Activity() {
         return g
     }
 
+    // 위에서 아래로 번지는 은은한 그라데이션 (edge가 있으면 가는 테두리)
+    private fun softGradient(radiusDp: Int, top: String, bottom: String, edge: String? = null): GradientDrawable {
+        val g = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
+        )
+        g.cornerRadius = dp(radiusDp).toFloat()
+        if (edge != null) g.setStroke(dp(1), Color.parseColor(edge))
+        return g
+    }
+
     private fun engraved(tint: Int, radiusDp: Int = 14): Drawable {
         val top: String
         val bottom: String
@@ -128,7 +139,7 @@ class MainActivity : Activity() {
 
     private fun styleButton(v: TextView, tint: Int, radiusDp: Int = 14) {
         v.background = engraved(tint, radiusDp)
-        v.setTextColor(Color.parseColor("#25477D"))
+        v.setTextColor(Color.parseColor("#1F3A68"))
         v.setShadowLayer(1f, 0f, 1f, Color.WHITE)
         v.isAllCaps = false
         v.elevation = 0f
@@ -478,7 +489,7 @@ class MainActivity : Activity() {
 
     private fun buildHome(): View {
         val sv = ScrollView(this)
-        sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
+        sv.setBackgroundColor(Color.TRANSPARENT)
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(0, 0, 0, dp(48))
@@ -488,7 +499,7 @@ class MainActivity : Activity() {
 
         val cal = LinearLayout(this)
         cal.orientation = LinearLayout.VERTICAL
-        cal.background = round("#FFFFFF", 22)
+        cal.background = softGradient(22, "#FFFFFF", "#F3F0E9", "#E6DECC")
         cal.elevation = dp(4).toFloat()
         cal.setPadding(dp(6), dp(10), dp(6), dp(10))
 
@@ -501,7 +512,7 @@ class MainActivity : Activity() {
         head.addView(prev)
         monthTitle = label("", 20f, true)
         monthTitle.gravity = Gravity.CENTER
-        monthTitle.setTextColor(Color.parseColor("#222222"))
+        monthTitle.setTextColor(Color.parseColor("#1F3A68"))
         monthTitle.setOnClickListener { pickYearMonth() }
         head.addView(monthTitle, wrap())
 
@@ -654,7 +665,7 @@ class MainActivity : Activity() {
 
     private fun buildMy(): View {
         val sv = ScrollView(this)
-        sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
+        sv.setBackgroundColor(Color.TRANSPARENT)
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(16), dp(40), dp(16), dp(30))
@@ -738,7 +749,7 @@ class MainActivity : Activity() {
         pages.addView(v, FrameLayout.LayoutParams(-1, -1))
         for (j in 0..4) {
             if (j == i) {
-                tabs[j].setTextColor(Color.parseColor("#25477D"))
+                tabs[j].setTextColor(Color.parseColor("#1F3A68"))
                 tabs[j].background = engraved(0, 16)
             } else {
                 tabs[j].setTextColor(Color.parseColor("#6B7A90"))
@@ -786,7 +797,7 @@ class MainActivity : Activity() {
         rail = LinearLayout(this)
         rail.orientation = LinearLayout.VERTICAL
         rail.gravity = Gravity.CENTER_HORIZONTAL
-        rail.background = round("#FFFFFF", 26)
+        rail.background = softGradient(26, "#FFFFFF", "#E9E4D8", "#DCD2BC")
         rail.elevation = dp(10).toFloat()
         rail.setPadding(dp(4), dp(10), dp(4), dp(10))
 
@@ -815,13 +826,14 @@ class MainActivity : Activity() {
 
         openBtn = label("»", 20f, true)
         openBtn.gravity = Gravity.CENTER
-        openBtn.setTextColor(Color.parseColor("#25477D"))
+        openBtn.setTextColor(Color.parseColor("#1F3A68"))
         openBtn.background = engraved(0, 14)
         openBtn.elevation = dp(6).toFloat()
         openBtn.setOnClickListener { setRail(true) }
 
         val outer = LinearLayout(this)
         outer.orientation = LinearLayout.HORIZONTAL
+        outer.background = softGradient(0, "#F6F3EC", "#E3E7EE")
         val rlp = LinearLayout.LayoutParams(-2, -2)
         rlp.gravity = Gravity.CENTER_VERTICAL
         rlp.setMargins(dp(6), dp(30), 0, dp(10))
@@ -878,13 +890,13 @@ class MainActivity : Activity() {
                     var color = "#222222"
                     if (col == 0 || holiday != null) color = "#E53935"
                     else if (col == 6) color = "#1976D2"
-                    if (isToday) color = "#1F4E99"
+                    if (isToday) color = "#1F3A68"
 
                     val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
                     val dot = if (hasEvent) "●" else " "
                     val pin = if (Extra.ddayGet(this, year, month, d) != null) "📌" else ""
-                    val wcolor = if (isToday) "#1F4E99" else "#1976D2"
-                    val scolor = if (isToday) "#1F4E99" else "#7A5AE0"
+                    val wcolor = if (isToday) "#1F3A68" else "#1976D2"
+                    val scolor = if (isToday) "#1F3A68" else "#7A5AE0"
 
                     cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
                     cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
