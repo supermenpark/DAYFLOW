@@ -398,6 +398,7 @@ class MainActivity : Activity() {
         lp.setMargins(dp(12), 0, dp(12), dp(bottom))
         root.addView(v, lp)
     }
+
     private fun weatherIcon(text: String): String {
         return when {
             text.contains("눈") -> "❄️"
@@ -408,6 +409,7 @@ class MainActivity : Activity() {
             else -> "☀️"
         }
     }
+
     private fun summaryCard(): View {
         val now = Calendar.getInstance()
         val y = now.get(Calendar.YEAR)
@@ -417,9 +419,8 @@ class MainActivity : Activity() {
         c.orientation = LinearLayout.HORIZONTAL
         c.gravity = Gravity.CENTER_VERTICAL
 
-                 val detail = Weather.detail(this, y, m, d)
+        val detail = Weather.detail(this, y, m, d)
         val w = label(weatherIcon(detail) + " 오늘 날씨\n" + detail, 14f, false)
-Weather.detail(this, y, m, d), 14f, false)
         w.setTextColor(Color.parseColor("#333333"))
         c.addView(w, wrap())
 
@@ -480,7 +481,7 @@ Weather.detail(this, y, m, d), 14f, false)
         sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(0, 0, 0, dp(24))
+        root.setPadding(0, 0, 0, dp(48))
         sv.addView(root)
 
         root.addView(banner(), LinearLayout.LayoutParams(-1, dp(170)))
