@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -38,6 +40,36 @@ object MemoView {
         return g
     }
 
+    // 음각 그라데이션 버튼 배경 (MY 화면과 같은 스타일)
+    private fun engraved(c: Context, radiusDp: Int): Drawable {
+        val r = dp(c, radiusDp).toFloat()
+
+        val highlight = GradientDrawable()
+        highlight.setColor(Color.WHITE)
+        highlight.cornerRadius = r
+
+        val body = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#D3E2F8"), Color.parseColor("#EAF2FD"))
+        )
+        body.cornerRadius = r
+        body.setStroke(dp(c, 1), Color.parseColor("#B7CBEA"))
+
+        val innerShadow = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.argb(38, 70, 100, 150), Color.TRANSPARENT)
+        )
+        innerShadow.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+
+        val layers = LayerDrawable(arrayOf<Drawable>(highlight, body, innerShadow))
+        layers.setLayerInset(0, 0, dp(c, 1), 0, 0)
+        layers.setLayerInset(1, 0, 0, 0, dp(c, 1))
+        layers.setLayerInset(2, dp(c, 1), dp(c, 1), dp(c, 1), 0)
+        layers.setLayerHeight(2, dp(c, 7))
+        layers.setLayerGravity(2, Gravity.TOP)
+        return layers
+    }
+
     // 왼쪽에 색 띠가 있는 흰 카드
     private fun card(c: Context, y: Int, m: Int, d: Int, text: String, idx: Int): View2 {
         val accent = accents[idx % accents.size]
@@ -60,9 +92,10 @@ object MemoView {
         col.addView(body)
         outer.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
 
-        val pen = tv(c, "✎", 16f, true, "#5B7FA8")
+        // 편집 버튼 (음각)
+        val pen = tv(c, "✎", 16f, true, "#25477D")
         pen.gravity = Gravity.CENTER
-        pen.background = shape("#E8F0FA", 18, c)
+        pen.background = engraved(c, 18)
         val plp = LinearLayout.LayoutParams(dp(c, 36), dp(c, 36))
         plp.setMargins(0, dp(c, 10), dp(c, 10), 0)
         outer.addView(pen, plp)
@@ -79,7 +112,7 @@ object MemoView {
 
     fun build(c: Context): ScrollView {
         val sv = ScrollView(c)
-        sv.setBackgroundColor(Color.parseColor("#F6F9FD"))
+        sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
         val root = LinearLayout(c)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(c, 16), dp(c, 40), dp(c, 16), dp(c, 24))
@@ -87,14 +120,12 @@ object MemoView {
 
         root.addView(tv(c, "📝 메모", 30f, true, "#0F2A55"))
 
-        val toggle = tv(c, if (grid) "＋  포스트잇 모양으로 보기" else "＋  바둑판 모양으로 보기", 16f, true, "#FFFFFF")
+        // 보기 전환 버튼 (음각)
+        val toggle = tv(c, if (grid) "포스트잇 모양으로 보기" else "바둑판 모양으로 보기", 15f, true, "#25477D")
         toggle.gravity = Gravity.CENTER
-        toggle.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#5CB8FF"), Color.parseColor("#2F86EA"))
-        ).also { it.cornerRadius = dp(c, 28).toFloat() }
-        toggle.elevation = dp(c, 4).toFloat()
-        toggle.setPadding(0, dp(c, 16), 0, dp(c, 16))
+        toggle.background = engraved(c, 16)
+        toggle.setShadowLayer(1f, 0f, 1f, Color.WHITE)
+        toggle.setPadding(0, dp(c, 15), 0, dp(c, 15))
         toggle.setOnClickListener {
             grid = !grid
             val p = sv.parent
