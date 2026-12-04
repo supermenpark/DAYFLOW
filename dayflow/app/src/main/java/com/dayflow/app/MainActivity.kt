@@ -34,16 +34,13 @@ class MainActivity : Activity() {
     private lateinit var todayBtn: TextView
     private lateinit var gridBox: LinearLayout
     private lateinit var pages: FrameLayout
-    private lateinit var tabs: ArrayList<TextView>
-    private lateinit var rail: LinearLayout
-    private lateinit var openBtn: TextView
     private var ready = false
     private var cur = 0
     private var ringDialog: AlertDialog? = null
 
-    // 액자 속 액자 상태: 날짜 -> 섹션("memo", "music", "my") -> 세부 메뉴 키
+    // 날짜 선택 -> 메모/음악/MY -> 세부 메뉴 상태
     private var nestedDay: Triple<Int, Int, Int>? = null
-    private var nestedSection: String? = null
+    private var nestedSection: String? = null // null: 날짜, "memo": 메모, "music": 음악, "my": MY
     private var nestedSubAction: String? = null
 
     private fun dp(v: Int): Int {
@@ -469,7 +466,7 @@ class MainActivity : Activity() {
         b.setPadding(0, dp(6), 0, 0)
         c.addView(b)
         if (Fortune.label.isEmpty()) {
-            val t = label("날짜 액자 → MY 메뉴에서 생일을 넣으면 띠·별자리 운세로 바뀌어요", 12f, false)
+            val t = label("날짜 → MY 메뉴에서 생일을 넣으면 띠·별자리 운세로 바뀌어요", 12f, false)
             t.setTextColor(Color.parseColor("#8895A7"))
             t.setPadding(0, dp(6), 0, 0)
             c.addView(t)
@@ -550,7 +547,7 @@ class MainActivity : Activity() {
         val backBtn = label(
             when {
                 nestedSubAction != null -> "‹ 메뉴로"
-                nestedSection != null -> "‹ 날짜 액자"
+                nestedSection != null -> "‹ ${m}/${d}"
                 else -> "‹ 달력"
             },
             13f,
@@ -574,10 +571,10 @@ class MainActivity : Activity() {
         topBar.addView(backBtn)
 
         val titleText = when (nestedSection) {
-            "memo" -> "${y}년 ${m}월 ${d}일 · 메모 액자"
-            "music" -> "${y}년 ${m}월 ${d}일 · 음악 액자"
-            "my" -> "${y}년 ${m}월 ${d}일 · MY 액자"
-            else -> "${y}년 ${m}월 ${d}일 · 날짜 액자"
+            "memo" -> "${y}년 ${m}월 ${d}일 · 메모"
+            "music" -> "${y}년 ${m}월 ${d}일 · 음악"
+            "my" -> "${y}년 ${m}월 ${d}일 · MY"
+            else -> "${y}년 ${m}월 ${d}일"
         }
         val header = label(titleText, 16f, true)
         header.setTextColor(Color.parseColor("#1F3A68"))
@@ -592,10 +589,16 @@ class MainActivity : Activity() {
 
         outerCard.addView(topBar)
 
+        val sectionKo = when (nestedSection) {
+            "memo" -> "메모"
+            "music" -> "음악"
+            "my" -> "MY"
+            else -> null
+        }
         val pathStr = when {
-            nestedSection == null -> "달력 > ${m}/${d} 액자"
-            nestedSubAction == null -> "달력 > ${m}/${d} 액자 > ${nestedSection}"
-            else -> "달력 > ${m}/${d} 액자 > ${nestedSection} > ${nestedSubAction}"
+            sectionKo == null -> "달력 > ${m}/${d}"
+            nestedSubAction == null -> "달력 > ${m}/${d} > $sectionKo"
+            else -> "달력 > ${m}/${d} > $sectionKo > ${nestedSubAction}"
         }
         val pathLabel = label(pathStr, 11.5f, false)
         pathLabel.setTextColor(Color.parseColor("#6B7A90"))
@@ -638,14 +641,14 @@ class MainActivity : Activity() {
         sumView.setPadding(0, 0, 0, dp(12))
         box.addView(sumView)
 
-        val guide = label("열고 싶은 하위 액자를 선택하세요", 12.5f, true)
+        val guide = label("메뉴를 선택하세요", 12.5f, true)
         guide.setTextColor(Color.parseColor("#6B7A90"))
         guide.setPadding(0, 0, 0, dp(8))
         box.addView(guide)
 
         val memoBtn = nestedActionButton(
-            "📝 메모 액자",
-            "날짜 상세/메모/일기 · 메모 메뉴 열기",
+            "📝 메모",
+            "날짜 상세 · 메모 · 일기 메뉴",
             0
         ) {
             nestedSection = "memo"
@@ -655,8 +658,8 @@ class MainActivity : Activity() {
         box.addView(memoBtn, LinearLayout.LayoutParams(-1, -2))
 
         val musicBtn = nestedActionButton(
-            "🎵 음악 액자",
-            "플레이어 · 음악 메뉴 열기",
+            "🎵 음악",
+            "플레이어 · 음악 메뉴",
             1
         ) {
             nestedSection = "music"
@@ -668,8 +671,8 @@ class MainActivity : Activity() {
         box.addView(musicBtn, mlp)
 
         val myBtn = nestedActionButton(
-            "👤 MY 액자",
-            "알림 · 생일/날씨 · D-day · 백업/배너 메뉴 열기",
+            "👤 MY",
+            "알림 · 생일/날씨 · D-day · 백업/배너 메뉴",
             2
         ) {
             nestedSection = "my"
@@ -682,7 +685,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildMemoFrameContent(box: LinearLayout, y: Int, m: Int, d: Int) {
-        val h = label("메모 속 메뉴", 14f, true)
+        val h = label("메모 메뉴", 14f, true)
         h.setTextColor(Color.parseColor("#1F3A68"))
         h.setPadding(0, 0, 0, dp(10))
         box.addView(h)
@@ -696,7 +699,7 @@ class MainActivity : Activity() {
         }
         box.addView(b1, LinearLayout.LayoutParams(-1, -2))
 
-        val b2 = nestedActionButton("📝 메모장 액자 열기", "메모 작성 및 목록 보기", 1) {
+        val b2 = nestedActionButton("📝 메모장", "메모 작성 및 목록 보기", 1) {
             nestedSubAction = if (nestedSubAction == "memo_view") null else "memo_view"
             show(0)
         }
@@ -704,7 +707,7 @@ class MainActivity : Activity() {
         lp2.topMargin = dp(8)
         box.addView(b2, lp2)
 
-        val b3 = nestedActionButton("📖 일기 액자 열기", "하루 일기 보기 및 작성", 2) {
+        val b3 = nestedActionButton("📖 일기", "하루 일기 보기 및 작성", 2) {
             nestedSubAction = if (nestedSubAction == "diary_view") null else "diary_view"
             show(0)
         }
@@ -738,12 +741,12 @@ class MainActivity : Activity() {
     }
 
     private fun buildMusicFrameContent(box: LinearLayout) {
-        val h = label("음악 속 메뉴", 14f, true)
+        val h = label("음악 메뉴", 14f, true)
         h.setTextColor(Color.parseColor("#1F3A68"))
         h.setPadding(0, 0, 0, dp(10))
         box.addView(h)
 
-        val b1 = nestedActionButton("🎵 음악 플레이어 액자 열기", "재생 목록 및 음악 제어", 1) {
+        val b1 = nestedActionButton("🎵 음악 플레이어", "재생 목록 및 음악 제어", 1) {
             nestedSubAction = if (nestedSubAction == "player") null else "player"
             show(0)
         }
@@ -759,16 +762,16 @@ class MainActivity : Activity() {
     }
 
     private fun buildMyFrameContent(box: LinearLayout) {
-        val h = label("MY 속 메뉴", 14f, true)
+        val h = label("MY 메뉴", 14f, true)
         h.setTextColor(Color.parseColor("#1F3A68"))
         h.setPadding(0, 0, 0, dp(10))
         box.addView(h)
 
         val menus = arrayOf(
-            Pair("🔔 알림 · 알람음 · 진동 메뉴", "alarm"),
-            Pair("🎂 생일 · 날씨 지역 메뉴", "info"),
-            Pair("📌 D-day 관리 메뉴", "dday"),
-            Pair("💾 백업 · 홈 배너 메뉴", "data")
+            Pair("🔔 알림 · 알람음 · 진동", "alarm"),
+            Pair("🎂 생일 · 날씨 지역", "info"),
+            Pair("📌 D-day 관리", "dday"),
+            Pair("💾 백업 · 홈 배너", "data")
         )
 
         menus.forEachIndexed { idx, pair ->
@@ -1002,122 +1005,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun group(root: LinearLayout, title: String): LinearLayout {
-        val t = label(title, 12f, true)
-        t.setTextColor(Color.parseColor("#8895A7"))
-        val tlp = LinearLayout.LayoutParams(-1, -2)
-        tlp.setMargins(dp(6), dp(20), 0, dp(6))
-        root.addView(t, tlp)
-        val c = card()
-        c.setPadding(dp(4), dp(2), dp(4), dp(2))
-        root.addView(c, LinearLayout.LayoutParams(-1, -2))
-        return c
-    }
-
-    private fun row(card: LinearLayout, icon: String, title: String, value: String, last: Boolean, action: () -> Unit) {
-        val r = LinearLayout(this)
-        r.orientation = LinearLayout.HORIZONTAL
-        r.gravity = Gravity.CENTER_VERTICAL
-        r.setPadding(dp(12), dp(15), dp(12), dp(15))
-        val i = label(icon, 16f, false)
-        i.setPadding(0, 0, dp(12), 0)
-        r.addView(i)
-        val t = label(title, 14.5f, true)
-        t.setTextColor(Color.parseColor("#26364A"))
-        r.addView(t, wrap())
-        if (value.isNotEmpty()) {
-            val v = label(value, 12.5f, false)
-            v.setTextColor(Color.parseColor("#8895A7"))
-            v.setPadding(dp(8), 0, dp(6), 0)
-            r.addView(v)
-        }
-        val a = label("›", 18f, true)
-        a.setTextColor(Color.parseColor("#B3BECC"))
-        r.addView(a)
-        r.setOnClickListener { action() }
-        card.addView(r, LinearLayout.LayoutParams(-1, -2))
-        if (!last) {
-            val line = View(this)
-            line.setBackgroundColor(Color.parseColor("#EDF1F6"))
-            val llp = LinearLayout.LayoutParams(-1, dp(1))
-            llp.setMargins(dp(12), 0, dp(12), 0)
-            card.addView(line, llp)
-        }
-    }
-
-    private fun buildMy(): View {
-        val sv = ScrollView(this)
-        sv.setBackgroundColor(Color.TRANSPARENT)
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(16), dp(40), dp(16), dp(30))
-        sv.addView(root)
-        root.addView(label("MY", 26f, true))
-
-        val g1 = group(root, "알림 · 일정")
-        row(g1, "🎤", "말로 일정 추가", "알람 포함", false) { startVoice() }
-        row(g1, "🔔", "알람음", AlarmRinger.name(this), false) { pickRingtone() }
-        row(g1, "📳", "진동", if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐", false) {
-            AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
-            show(4)
-        }
-        row(g1, "⏰", "알람 테스트", "10초 뒤 울림", false) {
-            AlarmScheduler.set(this, 1, System.currentTimeMillis() + 10_000L, "알람 테스트")
-            Toast.makeText(this, "10초 뒤에 알람이 울려요", Toast.LENGTH_SHORT).show()
-        }
-        row(g1, "🔕", "울리는 알람 끄기", "", true) {
-            AlarmRinger.stopAll(this)
-            Toast.makeText(this, "알람을 껐어요", Toast.LENGTH_SHORT).show()
-        }
-
-        val g2 = group(root, "내 정보")
-        val hasBirth = Fortune.label.isNotEmpty()
-        row(g2, "🎂", "생일", if (hasBirth) Fortune.label else "미등록", false) { pickBirth() }
-        row(g2, "📍", "날씨 지역", Weather.names[Weather.city(this)], !hasBirth) {
-            AlertDialog.Builder(this)
-                .setTitle("날씨 지역 선택")
-                .setItems(Weather.names) { _, which ->
-                    Weather.setCity(this, which)
-                    Weather.refresh(this) {
-                        runOnUiThread { if (cur == 0 && !isFinishing) show(0) }
-                    }
-                    show(4)
-                }
-                .show()
-        }
-        if (hasBirth) {
-            row(g2, "✕", "생일 지우기", "", true) {
-                Fortune.clearBirth(this)
-                WidgetProvider.refresh(this)
-                show(4)
-            }
-        }
-
-        val g3 = group(root, "D-day")
-        val nx = Extra.ddayNext(this)
-        row(g3, "📌", "D-day 등록", nx ?: "", false) { addDday() }
-        row(g3, "🗑", "D-day 모두 지우기", "", true) { clearAllDdays() }
-
-        val g4 = group(root, "데이터 · 화면")
-        row(g4, "💾", "백업 내보내기", "", false) { Backup.export(this) }
-        row(g4, "📥", "백업 불러오기", "", false) { Backup.import(this) { show(4) } }
-        row(g4, "🖼", "홈 배너 사진", "", false) {
-            val i = Intent(Intent.ACTION_GET_CONTENT)
-            i.type = "image/*"
-            startActivityForResult(i, REQ_PICK_BANNER)
-        }
-        row(g4, "↺", "배너 기본값으로", "매일 랜덤", true) {
-            BgImage.clear(this)
-            show(4)
-        }
-
-        val note = label("운세 점수는 재미로 보는 샘플이에요.\n홈 위젯: 바탕화면 길게 누르기 → 위젯 → DAYFLOW", 12f, false)
-        note.setTextColor(Color.parseColor("#8895A7"))
-        note.setPadding(dp(6), dp(20), 0, 0)
-        root.addView(note)
-        return sv
-    }
-
     private fun show(i: Int) {
         cur = i
         if (i != 0) {
@@ -1131,24 +1018,9 @@ class MainActivity : Activity() {
             1 -> MemoView.build(this)
             2 -> MusicView.build(this)
             3 -> DiaryView.build(this)
-            else -> buildMy()
+            else -> buildHome()
         }
         pages.addView(v, FrameLayout.LayoutParams(-1, -1))
-        for (j in 0..4) {
-            if (j == i) {
-                tabs[j].setTextColor(Color.parseColor("#1F3A68"))
-                tabs[j].background = engraved(0, 16)
-            } else {
-                tabs[j].setTextColor(Color.parseColor("#6B7A90"))
-                tabs[j].background = null
-            }
-        }
-    }
-
-    private fun setRail(open: Boolean) {
-        getSharedPreferences("dayflow_ui", MODE_PRIVATE).edit().putBoolean("rail", open).apply()
-        rail.visibility = if (open) View.VISIBLE else View.GONE
-        openBtn.visibility = if (open) View.GONE else View.VISIBLE
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1181,63 +1053,11 @@ class MainActivity : Activity() {
 
         pages = FrameLayout(this)
 
-        rail = LinearLayout(this)
-        rail.orientation = LinearLayout.VERTICAL
-        rail.gravity = Gravity.CENTER_HORIZONTAL
-        rail.background = softGradient(26, "#FFFFFF", "#E9E4D8", "#DCD2BC")
-        rail.elevation = dp(10).toFloat()
-        rail.setPadding(dp(4), dp(10), dp(4), dp(10))
-
-        val fold = label("«", 18f, true)
-        fold.gravity = Gravity.CENTER
-        fold.setTextColor(Color.parseColor("#6B7A90"))
-        fold.setPadding(0, dp(4), 0, dp(8))
-        fold.setOnClickListener { setRail(false) }
-        rail.addView(fold, LinearLayout.LayoutParams(dp(54), -2))
-
-        val tabNames = arrayOf("🏠\n홈", "📝\n메모", "🎵\n음악", "📖\n일기", "👤\nMY")
-        tabs = ArrayList()
-        for (i in 0..4) {
-            val t = label(tabNames[i], 11f, true)
-            t.gravity = Gravity.CENTER
-            t.setPadding(0, dp(10), 0, dp(10))
-            val tl = LinearLayout.LayoutParams(dp(54), -2)
-            tl.setMargins(0, dp(3), 0, dp(3))
-            rail.addView(t, tl)
-            tabs.add(t)
-            t.setOnClickListener {
-                if (i == 0) {
-                    resetToday()
-                    nestedDay = null
-                    nestedSection = null
-                    nestedSubAction = null
-                }
-                show(i)
-            }
-        }
-
-        openBtn = label("»", 20f, true)
-        openBtn.gravity = Gravity.CENTER
-        openBtn.setTextColor(Color.parseColor("#1F3A68"))
-        openBtn.background = engraved(0, 14)
-        openBtn.elevation = dp(6).toFloat()
-        openBtn.setOnClickListener { setRail(true) }
-
         val outer = LinearLayout(this)
-        outer.orientation = LinearLayout.HORIZONTAL
+        outer.orientation = LinearLayout.VERTICAL
         outer.background = softGradient(0, "#F6F3EC", "#E3E7EE")
-        val rlp = LinearLayout.LayoutParams(-2, -2)
-        rlp.gravity = Gravity.CENTER_VERTICAL
-        rlp.setMargins(dp(6), dp(30), 0, dp(10))
-        outer.addView(rail, rlp)
-        val olp = LinearLayout.LayoutParams(dp(28), dp(56))
-        olp.gravity = Gravity.CENTER_VERTICAL
-        olp.setMargins(dp(4), 0, 0, 0)
-        outer.addView(openBtn, olp)
-        outer.addView(pages, LinearLayout.LayoutParams(0, -1, 1f))
+        outer.addView(pages, LinearLayout.LayoutParams(-1, -1))
         setContentView(outer)
-
-        setRail(getSharedPreferences("dayflow_ui", MODE_PRIVATE).getBoolean("rail", true))
 
         ready = true
         show(0)
