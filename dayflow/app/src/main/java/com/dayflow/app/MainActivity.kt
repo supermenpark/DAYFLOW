@@ -320,7 +320,11 @@ class MainActivity : Activity() {
         }
         LocalMusic.onResult(requestCode, grantResults)
     }
-
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        val t = intent?.getIntExtra("tab", -1) ?: -1
+        if (t in 0..4 && ready) show(t)
+    }
     override fun onResume() {
         super.onResume()
         if (AlarmRinger.ringing) showRingingDialog()
