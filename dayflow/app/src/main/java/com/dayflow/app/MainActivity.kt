@@ -41,6 +41,11 @@ class MainActivity : Activity() {
     private var cur = 0
     private var ringDialog: AlertDialog? = null
 
+    // 액자 속 액자 상태: 날짜 -> 섹션("memo", "music", "my") -> 세부 메뉴 키
+    private var nestedDay: Triple<Int, Int, Int>? = null
+    private var nestedSection: String? = null
+    private var nestedSubAction: String? = null
+
     private fun dp(v: Int): Int {
         return (v * resources.displayMetrics.density).toInt()
     }
@@ -87,7 +92,6 @@ class MainActivity : Activity() {
         return g
     }
 
-    // 위에서 아래로 번지는 은은한 그라데이션 (edge가 있으면 가는 테두리)
     private fun softGradient(radiusDp: Int, top: String, bottom: String, edge: String? = null): GradientDrawable {
         val g = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -305,7 +309,7 @@ class MainActivity : Activity() {
                 data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             }
             AlarmRinger.setUri(this, u)
-            show(4)
+            show(cur)
         }
     }
 
@@ -465,7 +469,7 @@ class MainActivity : Activity() {
         b.setPadding(0, dp(6), 0, 0)
         c.addView(b)
         if (Fortune.label.isEmpty()) {
-            val t = label("MY 탭에서 생일을 넣으면 띠·별자리 운세로 바뀌어요", 12f, false)
+            val t = label("날짜 액자 → MY 메뉴에서 생일을 넣으면 띠·별자리 운세로 바뀌어요", 12f, false)
             t.setTextColor(Color.parseColor("#8895A7"))
             t.setPadding(0, dp(6), 0, 0)
             c.addView(t)
@@ -489,7 +493,381 @@ class MainActivity : Activity() {
         return c
     }
 
+    private fun openNestedDay(y: Int, m: Int, d: Int, section: String? = null) {
+        nestedDay = Triple(y, m, d)
+        nestedSection = section
+        nestedSubAction = null
+        show(0)
+    }
+
+    private fun closeNestedDay() {
+        nestedDay = null
+        nestedSection = null
+        nestedSubAction = null
+        show(0)
+    }
+
+    private fun nestedActionButton(title: String, subtitle: String, tint: Int, onClick: () -> Unit): LinearLayout {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.background = engraved(tint, 14)
+        box.setPadding(dp(14), dp(12), dp(14), dp(12))
+        box.elevation = 0f
+        box.stateListAnimator = null
+
+        val t = label(title, 14f, true)
+        t.setTextColor(Color.parseColor("#1F3A68"))
+        box.addView(t)
+
+        if (subtitle.isNotEmpty()) {
+            val s = label(subtitle, 11.5f, false)
+            s.setTextColor(Color.parseColor("#4F6487"))
+            s.setPadding(0, dp(3), 0, 0)
+            box.addView(s)
+        }
+        box.setOnClickListener { onClick() }
+        return box
+    }
+
+    private fun buildNestedFrame(y: Int, m: Int, d: Int): View {
+        val sv = ScrollView(this)
+        sv.setBackgroundColor(Color.TRANSPARENT)
+
+        val outerCard = LinearLayout(this)
+        outerCard.orientation = LinearLayout.VERTICAL
+        outerCard.background = softGradient(22, "#FFFFFF", "#EEF2F8", "#CBD6E6")
+        outerCard.elevation = dp(6).toFloat()
+        outerCard.setPadding(dp(14), dp(14), dp(14), dp(20))
+
+        val olp = LinearLayout.LayoutParams(-1, -2)
+        olp.setMargins(dp(10), dp(24), dp(10), dp(24))
+        sv.addView(outerCard, olp)
+
+        val topBar = LinearLayout(this)
+        topBar.orientation = LinearLayout.HORIZONTAL
+        topBar.gravity = Gravity.CENTER_VERTICAL
+
+        val backBtn = label(
+            when {
+                nestedSubAction != null -> "‹ 메뉴로"
+                nestedSection != null -> "‹ 날짜 액자"
+                else -> "‹ 달력"
+            },
+            13f,
+            true
+        )
+        styleButton(backBtn, 0, 12)
+        backBtn.setPadding(dp(12), dp(6), dp(12), dp(6))
+        backBtn.setOnClickListener {
+            when {
+                nestedSubAction != null -> {
+                    nestedSubAction = null
+                    show(0)
+                }
+                nestedSection != null -> {
+                    nestedSection = null
+                    show(0)
+                }
+                else -> closeNestedDay()
+            }
+        }
+        topBar.addView(backBtn)
+
+        val titleText = when (nestedSection) {
+            "memo" -> "${y}년 ${m}월 ${d}일 · 메모 액자"
+            "music" -> "${y}년 ${m}월 ${d}일 · 음악 액자"
+            "my" -> "${y}년 ${m}월 ${d}일 · MY 액자"
+            else -> "${y}년 ${m}월 ${d}일 · 날짜 액자"
+        }
+        val header = label(titleText, 16f, true)
+        header.setTextColor(Color.parseColor("#1F3A68"))
+        header.setPadding(dp(10), 0, dp(8), 0)
+        topBar.addView(header, wrap())
+
+        val closeBtn = label("✕", 14f, true)
+        styleButton(closeBtn, 1, 12)
+        closeBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
+        closeBtn.setOnClickListener { closeNestedDay() }
+        topBar.addView(closeBtn)
+
+        outerCard.addView(topBar)
+
+        val pathStr = when {
+            nestedSection == null -> "달력 > ${m}/${d} 액자"
+            nestedSubAction == null -> "달력 > ${m}/${d} 액자 > ${nestedSection}"
+            else -> "달력 > ${m}/${d} 액자 > ${nestedSection} > ${nestedSubAction}"
+        }
+        val pathLabel = label(pathStr, 11.5f, false)
+        pathLabel.setTextColor(Color.parseColor("#6B7A90"))
+        pathLabel.setPadding(dp(2), dp(8), 0, dp(10))
+        outerCard.addView(pathLabel)
+
+        val innerFrame = LinearLayout(this)
+        innerFrame.orientation = LinearLayout.VERTICAL
+        innerFrame.background = round("#FFFFFF", 18)
+        innerFrame.elevation = dp(3).toFloat()
+        innerFrame.setPadding(dp(14), dp(14), dp(14), dp(14))
+        outerCard.addView(innerFrame, LinearLayout.LayoutParams(-1, -2))
+
+        when (nestedSection) {
+            null -> buildDayHubContent(innerFrame, y, m, d)
+            "memo" -> buildMemoFrameContent(innerFrame, y, m, d)
+            "music" -> buildMusicFrameContent(innerFrame)
+            "my" -> buildMyFrameContent(innerFrame)
+        }
+
+        return sv
+    }
+
+    private fun buildDayHubContent(box: LinearLayout, y: Int, m: Int, d: Int) {
+        val holiday = CalData.holidayOf(y, m, d)
+        val dday = Extra.ddayGet(this, y, m, d)
+        val events = Scheduler.loadEvents(this, y, m, d)
+        val wText = Weather.detail(this, y, m, d)
+        val fScore = Fortune.score(y, m, d, 0)
+
+        val summary = StringBuilder()
+        summary.append("${weatherIcon(wText)} $wText · 운세 ${fScore}점")
+        if (holiday != null) summary.append("\n🎉 공휴일: $holiday")
+        if (dday != null) summary.append("\n📌 D-day: $dday")
+        summary.append("\n🗓 일정 ${events.size}건")
+
+        val sumView = label(summary.toString(), 13.5f, false)
+        sumView.setTextColor(Color.parseColor("#26364A"))
+        sumView.setLineSpacing(0f, 1.25f)
+        sumView.setPadding(0, 0, 0, dp(12))
+        box.addView(sumView)
+
+        val guide = label("열고 싶은 하위 액자를 선택하세요", 12.5f, true)
+        guide.setTextColor(Color.parseColor("#6B7A90"))
+        guide.setPadding(0, 0, 0, dp(8))
+        box.addView(guide)
+
+        val memoBtn = nestedActionButton(
+            "📝 메모 액자",
+            "날짜 상세/메모/일기 · 메모 메뉴 열기",
+            0
+        ) {
+            nestedSection = "memo"
+            nestedSubAction = null
+            show(0)
+        }
+        box.addView(memoBtn, LinearLayout.LayoutParams(-1, -2))
+
+        val musicBtn = nestedActionButton(
+            "🎵 음악 액자",
+            "플레이어 · 음악 메뉴 열기",
+            1
+        ) {
+            nestedSection = "music"
+            nestedSubAction = null
+            show(0)
+        }
+        val mlp = LinearLayout.LayoutParams(-1, -2)
+        mlp.topMargin = dp(10)
+        box.addView(musicBtn, mlp)
+
+        val myBtn = nestedActionButton(
+            "👤 MY 액자",
+            "알림 · 생일/날씨 · D-day · 백업/배너 메뉴 열기",
+            2
+        ) {
+            nestedSection = "my"
+            nestedSubAction = null
+            show(0)
+        }
+        val mylp = LinearLayout.LayoutParams(-1, -2)
+        mylp.topMargin = dp(10)
+        box.addView(myBtn, mylp)
+    }
+
+    private fun buildMemoFrameContent(box: LinearLayout, y: Int, m: Int, d: Int) {
+        val h = label("메모 속 메뉴", 14f, true)
+        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setPadding(0, 0, 0, dp(10))
+        box.addView(h)
+
+        val b1 = nestedActionButton("📌 이 날짜 상세 보기 (DayActivity)", "${y}년 ${m}월 ${d}일 일정과 기록 열기", 0) {
+            val i = Intent(this, DayActivity::class.java)
+            i.putExtra("y", y)
+            i.putExtra("m", m)
+            i.putExtra("d", d)
+            startActivity(i)
+        }
+        box.addView(b1, LinearLayout.LayoutParams(-1, -2))
+
+        val b2 = nestedActionButton("📝 메모장 액자 열기", "메모 작성 및 목록 보기", 1) {
+            nestedSubAction = if (nestedSubAction == "memo_view") null else "memo_view"
+            show(0)
+        }
+        val lp2 = LinearLayout.LayoutParams(-1, -2)
+        lp2.topMargin = dp(8)
+        box.addView(b2, lp2)
+
+        val b3 = nestedActionButton("📖 일기 액자 열기", "하루 일기 보기 및 작성", 2) {
+            nestedSubAction = if (nestedSubAction == "diary_view") null else "diary_view"
+            show(0)
+        }
+        val lp3 = LinearLayout.LayoutParams(-1, -2)
+        lp3.topMargin = dp(8)
+        box.addView(b3, lp3)
+
+        val b4 = nestedActionButton("🎤 말로 일정/메모 추가", "음성으로 일정 및 알람 등록", 3) {
+            startVoice()
+        }
+        val lp4 = LinearLayout.LayoutParams(-1, -2)
+        lp4.topMargin = dp(8)
+        box.addView(b4, lp4)
+
+        when (nestedSubAction) {
+            "memo_view" -> {
+                val subContainer = LinearLayout(this)
+                subContainer.orientation = LinearLayout.VERTICAL
+                subContainer.setPadding(0, dp(14), 0, 0)
+                subContainer.addView(MemoView.build(this), LinearLayout.LayoutParams(-1, dp(360)))
+                box.addView(subContainer)
+            }
+            "diary_view" -> {
+                val subContainer = LinearLayout(this)
+                subContainer.orientation = LinearLayout.VERTICAL
+                subContainer.setPadding(0, dp(14), 0, 0)
+                subContainer.addView(DiaryView.build(this), LinearLayout.LayoutParams(-1, dp(360)))
+                box.addView(subContainer)
+            }
+        }
+    }
+
+    private fun buildMusicFrameContent(box: LinearLayout) {
+        val h = label("음악 속 메뉴", 14f, true)
+        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setPadding(0, 0, 0, dp(10))
+        box.addView(h)
+
+        val b1 = nestedActionButton("🎵 음악 플레이어 액자 열기", "재생 목록 및 음악 제어", 1) {
+            nestedSubAction = if (nestedSubAction == "player") null else "player"
+            show(0)
+        }
+        box.addView(b1, LinearLayout.LayoutParams(-1, -2))
+
+        if (nestedSubAction == "player") {
+            val subContainer = LinearLayout(this)
+            subContainer.orientation = LinearLayout.VERTICAL
+            subContainer.setPadding(0, dp(14), 0, 0)
+            subContainer.addView(MusicView.build(this), LinearLayout.LayoutParams(-1, dp(360)))
+            box.addView(subContainer)
+        }
+    }
+
+    private fun buildMyFrameContent(box: LinearLayout) {
+        val h = label("MY 속 메뉴", 14f, true)
+        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setPadding(0, 0, 0, dp(10))
+        box.addView(h)
+
+        val menus = arrayOf(
+            Pair("🔔 알림 · 알람음 · 진동 메뉴", "alarm"),
+            Pair("🎂 생일 · 날씨 지역 메뉴", "info"),
+            Pair("📌 D-day 관리 메뉴", "dday"),
+            Pair("💾 백업 · 홈 배너 메뉴", "data")
+        )
+
+        menus.forEachIndexed { idx, pair ->
+            val title = pair.first
+            val key = pair.second
+            val btn = nestedActionButton(title, if (nestedSubAction == key) "접기" else "세부 메뉴 펼치기", idx % 4) {
+                nestedSubAction = if (nestedSubAction == key) null else key
+                show(0)
+            }
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            if (idx > 0) lp.topMargin = dp(8)
+            box.addView(btn, lp)
+
+            if (nestedSubAction == key) {
+                val panel = LinearLayout(this)
+                panel.orientation = LinearLayout.VERTICAL
+                panel.background = round("#F5F8FC", 14)
+                panel.setPadding(dp(12), dp(10), dp(12), dp(10))
+                val plp = LinearLayout.LayoutParams(-1, -2)
+                plp.topMargin = dp(6)
+                panel.layoutParams = plp
+
+                when (key) {
+                    "alarm" -> {
+                        addPanelItem(panel, "🔔 알람음 선택 (${AlarmRinger.name(this)})") { pickRingtone() }
+                        addPanelItem(panel, "📳 진동: ${if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐"}") {
+                            AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
+                            show(0)
+                        }
+                        addPanelItem(panel, "⏰ 10초 뒤 알람 테스트") {
+                            AlarmScheduler.set(this, 1, System.currentTimeMillis() + 10_000L, "알람 테스트")
+                            Toast.makeText(this, "10초 뒤에 알람이 울려요", Toast.LENGTH_SHORT).show()
+                        }
+                        addPanelItem(panel, "🔕 울리는 알람 끄기") {
+                            AlarmRinger.stopAll(this)
+                            Toast.makeText(this, "알람을 껐어요", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    "info" -> {
+                        val hasBirth = Fortune.label.isNotEmpty()
+                        addPanelItem(panel, "🎂 생일 설정 (${if (hasBirth) Fortune.label else "미등록"})") { pickBirth() }
+                        if (hasBirth) {
+                            addPanelItem(panel, "✕ 생일 지우기") {
+                                Fortune.clearBirth(this)
+                                WidgetProvider.refresh(this)
+                                show(0)
+                            }
+                        }
+                        addPanelItem(panel, "📍 날씨 지역 (${Weather.names[Weather.city(this)]})") {
+                            AlertDialog.Builder(this)
+                                .setTitle("날씨 지역 선택")
+                                .setItems(Weather.names) { _, which ->
+                                    Weather.setCity(this, which)
+                                    Weather.refresh(this) {
+                                        runOnUiThread { if (cur == 0 && !isFinishing) show(0) }
+                                    }
+                                    show(0)
+                                }
+                                .show()
+                        }
+                    }
+                    "dday" -> {
+                        val nx = Extra.ddayNext(this)
+                        addPanelItem(panel, "📌 D-day 등록 (${nx ?: "없음"})") { addDday() }
+                        addPanelItem(panel, "🗑 D-day 모두 지우기") { clearAllDdays() }
+                    }
+                    "data" -> {
+                        addPanelItem(panel, "💾 백업 내보내기") { Backup.export(this) }
+                        addPanelItem(panel, "📥 백업 불러오기") { Backup.import(this) { show(0) } }
+                        addPanelItem(panel, "🖼 홈 배너 사진 선택") {
+                            val i = Intent(Intent.ACTION_GET_CONTENT)
+                            i.type = "image/*"
+                            startActivityForResult(i, REQ_PICK_BANNER)
+                        }
+                        addPanelItem(panel, "↺ 배너 기본값 (매일 랜덤)") {
+                            BgImage.clear(this)
+                            show(0)
+                        }
+                    }
+                }
+                box.addView(panel)
+            }
+        }
+    }
+
+    private fun addPanelItem(parent: LinearLayout, text: String, onClick: () -> Unit) {
+        val tv = label(text, 13f, true)
+        tv.setTextColor(Color.parseColor("#26364A"))
+        tv.setPadding(dp(6), dp(9), dp(6), dp(9))
+        tv.setOnClickListener { onClick() }
+        parent.addView(tv, LinearLayout.LayoutParams(-1, -2))
+    }
+
     private fun buildHome(): View {
+        val currentNested = nestedDay
+        if (currentNested != null) {
+            return buildNestedFrame(currentNested.first, currentNested.second, currentNested.third)
+        }
+
         val sv = ScrollView(this)
         sv.setBackgroundColor(Color.TRANSPARENT)
         val root = LinearLayout(this)
@@ -600,7 +978,7 @@ class MainActivity : Activity() {
                     if (t.isNotEmpty()) {
                         Extra.ddaySet(this, yy, mm, dd, t)
                         WidgetProvider.refresh(this)
-                        show(4)
+                        show(cur)
                     } else {
                         Toast.makeText(this, "D-day 이름을 입력해 주세요", Toast.LENGTH_SHORT).show()
                     }
@@ -613,14 +991,14 @@ class MainActivity : Activity() {
     private fun clearAllDdays() {
         getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
         WidgetProvider.refresh(this)
-        show(4)
+        show(cur)
     }
 
     private fun pickBirth() {
         showScrollDateDialog("생일 선택 (위아래로 스크롤)", 1990, 1, 1) { yy, mm, dd ->
             Fortune.setBirth(this, yy, mm, dd)
             WidgetProvider.refresh(this)
-            show(4)
+            show(cur)
         }
     }
 
@@ -648,4 +1026,290 @@ class MainActivity : Activity() {
         t.setTextColor(Color.parseColor("#26364A"))
         r.addView(t, wrap())
         if (value.isNotEmpty()) {
-            val v = label(value, 1
+            val v = label(value, 12.5f, false)
+            v.setTextColor(Color.parseColor("#8895A7"))
+            v.setPadding(dp(8), 0, dp(6), 0)
+            r.addView(v)
+        }
+        val a = label("›", 18f, true)
+        a.setTextColor(Color.parseColor("#B3BECC"))
+        r.addView(a)
+        r.setOnClickListener { action() }
+        card.addView(r, LinearLayout.LayoutParams(-1, -2))
+        if (!last) {
+            val line = View(this)
+            line.setBackgroundColor(Color.parseColor("#EDF1F6"))
+            val llp = LinearLayout.LayoutParams(-1, dp(1))
+            llp.setMargins(dp(12), 0, dp(12), 0)
+            card.addView(line, llp)
+        }
+    }
+
+    private fun buildMy(): View {
+        val sv = ScrollView(this)
+        sv.setBackgroundColor(Color.TRANSPARENT)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setPadding(dp(16), dp(40), dp(16), dp(30))
+        sv.addView(root)
+        root.addView(label("MY", 26f, true))
+
+        val g1 = group(root, "알림 · 일정")
+        row(g1, "🎤", "말로 일정 추가", "알람 포함", false) { startVoice() }
+        row(g1, "🔔", "알람음", AlarmRinger.name(this), false) { pickRingtone() }
+        row(g1, "📳", "진동", if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐", false) {
+            AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
+            show(4)
+        }
+        row(g1, "⏰", "알람 테스트", "10초 뒤 울림", false) {
+            AlarmScheduler.set(this, 1, System.currentTimeMillis() + 10_000L, "알람 테스트")
+            Toast.makeText(this, "10초 뒤에 알람이 울려요", Toast.LENGTH_SHORT).show()
+        }
+        row(g1, "🔕", "울리는 알람 끄기", "", true) {
+            AlarmRinger.stopAll(this)
+            Toast.makeText(this, "알람을 껐어요", Toast.LENGTH_SHORT).show()
+        }
+
+        val g2 = group(root, "내 정보")
+        val hasBirth = Fortune.label.isNotEmpty()
+        row(g2, "🎂", "생일", if (hasBirth) Fortune.label else "미등록", false) { pickBirth() }
+        row(g2, "📍", "날씨 지역", Weather.names[Weather.city(this)], !hasBirth) {
+            AlertDialog.Builder(this)
+                .setTitle("날씨 지역 선택")
+                .setItems(Weather.names) { _, which ->
+                    Weather.setCity(this, which)
+                    Weather.refresh(this) {
+                        runOnUiThread { if (cur == 0 && !isFinishing) show(0) }
+                    }
+                    show(4)
+                }
+                .show()
+        }
+        if (hasBirth) {
+            row(g2, "✕", "생일 지우기", "", true) {
+                Fortune.clearBirth(this)
+                WidgetProvider.refresh(this)
+                show(4)
+            }
+        }
+
+        val g3 = group(root, "D-day")
+        val nx = Extra.ddayNext(this)
+        row(g3, "📌", "D-day 등록", nx ?: "", false) { addDday() }
+        row(g3, "🗑", "D-day 모두 지우기", "", true) { clearAllDdays() }
+
+        val g4 = group(root, "데이터 · 화면")
+        row(g4, "💾", "백업 내보내기", "", false) { Backup.export(this) }
+        row(g4, "📥", "백업 불러오기", "", false) { Backup.import(this) { show(4) } }
+        row(g4, "🖼", "홈 배너 사진", "", false) {
+            val i = Intent(Intent.ACTION_GET_CONTENT)
+            i.type = "image/*"
+            startActivityForResult(i, REQ_PICK_BANNER)
+        }
+        row(g4, "↺", "배너 기본값으로", "매일 랜덤", true) {
+            BgImage.clear(this)
+            show(4)
+        }
+
+        val note = label("운세 점수는 재미로 보는 샘플이에요.\n홈 위젯: 바탕화면 길게 누르기 → 위젯 → DAYFLOW", 12f, false)
+        note.setTextColor(Color.parseColor("#8895A7"))
+        note.setPadding(dp(6), dp(20), 0, 0)
+        root.addView(note)
+        return sv
+    }
+
+    private fun show(i: Int) {
+        cur = i
+        if (i != 0) {
+            nestedDay = null
+            nestedSection = null
+            nestedSubAction = null
+        }
+        pages.removeAllViews()
+        val v: View = when (i) {
+            0 -> buildHome()
+            1 -> MemoView.build(this)
+            2 -> MusicView.build(this)
+            3 -> DiaryView.build(this)
+            else -> buildMy()
+        }
+        pages.addView(v, FrameLayout.LayoutParams(-1, -1))
+        for (j in 0..4) {
+            if (j == i) {
+                tabs[j].setTextColor(Color.parseColor("#1F3A68"))
+                tabs[j].background = engraved(0, 16)
+            } else {
+                tabs[j].setTextColor(Color.parseColor("#6B7A90"))
+                tabs[j].background = null
+            }
+        }
+    }
+
+    private fun setRail(open: Boolean) {
+        getSharedPreferences("dayflow_ui", MODE_PRIVATE).edit().putBoolean("rail", open).apply()
+        rail.visibility = if (open) View.VISIBLE else View.GONE
+        openBtn.visibility = if (open) View.GONE else View.VISIBLE
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val crashPrefs = getSharedPreferences("crash", MODE_PRIVATE)
+        val crash = crashPrefs.getString("msg", null)
+        if (crash != null) {
+            crashPrefs.edit().clear().apply()
+            val tv = TextView(this)
+            tv.text = crash
+            tv.setPadding(40, 100, 40, 40)
+            setContentView(tv)
+            return
+        }
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            val st = e.stackTrace.take(8).joinToString("\n")
+            getSharedPreferences("crash", MODE_PRIVATE).edit()
+                .putString("msg", e.toString() + "\n" + st).apply()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+
+        Fortune.load(this)
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
+        }
+
+        resetToday()
+
+        pages = FrameLayout(this)
+
+        rail = LinearLayout(this)
+        rail.orientation = LinearLayout.VERTICAL
+        rail.gravity = Gravity.CENTER_HORIZONTAL
+        rail.background = softGradient(26, "#FFFFFF", "#E9E4D8", "#DCD2BC")
+        rail.elevation = dp(10).toFloat()
+        rail.setPadding(dp(4), dp(10), dp(4), dp(10))
+
+        val fold = label("«", 18f, true)
+        fold.gravity = Gravity.CENTER
+        fold.setTextColor(Color.parseColor("#6B7A90"))
+        fold.setPadding(0, dp(4), 0, dp(8))
+        fold.setOnClickListener { setRail(false) }
+        rail.addView(fold, LinearLayout.LayoutParams(dp(54), -2))
+
+        val tabNames = arrayOf("🏠\n홈", "📝\n메모", "🎵\n음악", "📖\n일기", "👤\nMY")
+        tabs = ArrayList()
+        for (i in 0..4) {
+            val t = label(tabNames[i], 11f, true)
+            t.gravity = Gravity.CENTER
+            t.setPadding(0, dp(10), 0, dp(10))
+            val tl = LinearLayout.LayoutParams(dp(54), -2)
+            tl.setMargins(0, dp(3), 0, dp(3))
+            rail.addView(t, tl)
+            tabs.add(t)
+            t.setOnClickListener {
+                if (i == 0) {
+                    resetToday()
+                    nestedDay = null
+                    nestedSection = null
+                    nestedSubAction = null
+                }
+                show(i)
+            }
+        }
+
+        openBtn = label("»", 20f, true)
+        openBtn.gravity = Gravity.CENTER
+        openBtn.setTextColor(Color.parseColor("#1F3A68"))
+        openBtn.background = engraved(0, 14)
+        openBtn.elevation = dp(6).toFloat()
+        openBtn.setOnClickListener { setRail(true) }
+
+        val outer = LinearLayout(this)
+        outer.orientation = LinearLayout.HORIZONTAL
+        outer.background = softGradient(0, "#F6F3EC", "#E3E7EE")
+        val rlp = LinearLayout.LayoutParams(-2, -2)
+        rlp.gravity = Gravity.CENTER_VERTICAL
+        rlp.setMargins(dp(6), dp(30), 0, dp(10))
+        outer.addView(rail, rlp)
+        val olp = LinearLayout.LayoutParams(dp(28), dp(56))
+        olp.gravity = Gravity.CENTER_VERTICAL
+        olp.setMargins(dp(4), 0, 0, 0)
+        outer.addView(openBtn, olp)
+        outer.addView(pages, LinearLayout.LayoutParams(0, -1, 1f))
+        setContentView(outer)
+
+        setRail(getSharedPreferences("dayflow_ui", MODE_PRIVATE).getBoolean("rail", true))
+
+        ready = true
+        show(0)
+        WidgetProvider.refresh(this)
+        Weather.refresh(this) {
+            runOnUiThread {
+                if (cur == 0 && !isFinishing) show(0)
+            }
+        }
+    }
+
+    private fun drawMonth() {
+        if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
+        monthTitle.text = year.toString() + "년 " + month + "월"
+        gridBox.removeAllViews()
+
+        val first = Calendar.getInstance()
+        first.set(year, month - 1, 1, 12, 0, 0)
+        val startOffset = first.get(Calendar.DAY_OF_WEEK) - 1
+        val daysInMonth = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+        val today = Calendar.getInstance()
+        val ty = today.get(Calendar.YEAR)
+        val tm = today.get(Calendar.MONTH) + 1
+        val td = today.get(Calendar.DAY_OF_MONTH)
+
+        todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
+
+        var day = 1 - startOffset
+        while (day <= daysInMonth) {
+            val weekRow = LinearLayout(this)
+            weekRow.orientation = LinearLayout.HORIZONTAL
+            for (col in 0..6) {
+                val cell = LinearLayout(this)
+                cell.orientation = LinearLayout.VERTICAL
+                cell.gravity = Gravity.CENTER_HORIZONTAL
+                cell.setPadding(0, dp(6), 0, dp(6))
+                if (day in 1..daysInMonth) {
+                    val d = day
+                    val holiday = CalData.holidayOf(year, month, d)
+                    val isToday = year == ty && month == tm && d == td
+                    var color = "#222222"
+                    if (col == 0 || holiday != null) color = "#E53935"
+                    else if (col == 6) color = "#1976D2"
+                    if (isToday) color = "#1F3A68"
+
+                    val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
+                    val dot = if (hasEvent) "●" else " "
+                    val pin = if (Extra.ddayGet(this, year, month, d) != null) "📌" else ""
+                    val wcolor = if (isToday) "#1F3A68" else "#1976D2"
+                    val scolor = if (isToday) "#1F3A68" else "#7A5AE0"
+
+                    cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
+                    cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
+                    cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
+
+                    if (isToday) cell.background = engraved(0, 12)
+                    cell.setOnClickListener {
+                        openNestedDay(year, month, d, null)
+                    }
+                }
+                weekRow.addView(cell, wrap())
+                day += 1
+            }
+            gridBox.addView(weekRow)
+        }
+    }
+
+    companion object {
+        private const val REQ_NOTIFICATION = 1
+        private const val REQ_PICK_BANNER = 77
+        private const val REQ_VOICE = 55
+        private const val REQ_RINGTONE = 88
+    }
+}
