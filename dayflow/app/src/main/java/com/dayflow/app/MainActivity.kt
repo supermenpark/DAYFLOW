@@ -1,4 +1,4 @@
-package com.supermenpark.dayflowdiary
+package com.dayflow.app
 
 import android.Manifest
 import android.app.Activity
@@ -15,6 +15,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
@@ -22,7 +23,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.*
-import androidx.exifinterface.media.ExifInterface
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -864,6 +864,7 @@ class MainActivity : Activity() {
                 background = softSilver(10)
                 elevation = dp(3).toFloat()
                 setOnClickListener {
+                    // VideoGalleryActivity가 없다면 아래 Toast로 임시 대체 가능
                     startActivity(
                         Intent(
                             this@MainActivity,
