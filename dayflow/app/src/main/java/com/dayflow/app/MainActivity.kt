@@ -1306,3 +1306,4 @@ class MainActivity : Activity() {
                     cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
 
                     if (isToday) cell.background = engraved(
+
