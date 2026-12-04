@@ -30,6 +30,13 @@ import java.util.GregorianCalendar
 
 class MainActivity : Activity() {
 
+    companion object {
+        private const val REQ_PICK_BANNER = 1001
+        private const val REQ_VOICE = 1002
+        private const val REQ_RINGTONE = 1003
+        private const val REQ_NOTIFICATION = 1004
+    }
+
     private var year = 0
     private var month = 0
     private lateinit var monthTitle: TextView
@@ -428,7 +435,7 @@ class MainActivity : Activity() {
         i.putExtra(RecognizerIntent.EXTRA_PROMPT, "예: 1분 후 약속 알람 울려줘")
         try {
             startActivityForResult(i, REQ_VOICE)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Toast.makeText(this, "이 폰에서 음성 인식을 쓸 수 없어요", Toast.LENGTH_SHORT).show()
         }
     }
@@ -1305,7 +1312,15 @@ class MainActivity : Activity() {
                     cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
                     cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
 
-                    if (isToday) cell.background = engraved(
-
-
-
+                    if (isToday) cell.background = engraved(0, 10)
+                    cell.setOnClickListener {
+                        openNestedDay(year, month, d, null)
+                    }
+                }
+                weekRow.addView(cell, wrap())
+                day += 1
+            }
+            gridBox.addView(weekRow)
+        }
+    }
+}
