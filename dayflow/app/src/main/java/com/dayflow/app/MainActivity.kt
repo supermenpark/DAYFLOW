@@ -275,6 +275,33 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun quickAddEventForDay(y: Int, m: Int, d: Int) {
+        val input = EditText(this)
+        input.hint = "${m}월 ${d}일 할 일 또는 메모 입력"
+        val container = FrameLayout(this)
+        container.setPadding(dp(20), dp(8), dp(20), 0)
+        container.addView(input, FrameLayout.LayoutParams(-1, -2))
+
+        AlertDialog.Builder(this)
+            .setTitle("${y}년 ${m}월 ${d}일 빠른 추가")
+            .setView(container)
+            .setPositiveButton("저장") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isNotEmpty()) {
+                    val current = Scheduler.loadEvents(this, y, m, d).toMutableList()
+                    current.add(text)
+                    Scheduler.saveEvents(this, y, m, d, current)
+                    WidgetProvider.refresh(this)
+                    Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
+                    show(0)
+                } else {
+                    Toast.makeText(this, "내용을 입력해 주세요", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
@@ -633,17 +660,36 @@ class MainActivity : Activity() {
         summary.append("${weatherIcon(wText)} $wText · 운세 ${fScore}점")
         if (holiday != null) summary.append("\n🎉 공휴일: $holiday")
         if (dday != null) summary.append("\n📌 D-day: $dday")
-        summary.append("\n🗓 일정 ${events.size}건")
+        if (events.isEmpty()) {
+            summary.append("\n🗓 등록된 일정이 없어요")
+        } else {
+            summary.append("\n🗓 일정 ${events.size}건:")
+            events.take(4).forEach { ev ->
+                summary.append("\n  • $ev")
+            }
+            if (events.size > 4) {
+                summary.append("\n  • 외 ${events.size - 4}건")
+            }
+        }
 
         val sumView = label(summary.toString(), 13.5f, false)
         sumView.setTextColor(Color.parseColor("#26364A"))
         sumView.setLineSpacing(0f, 1.25f)
-        sumView.setPadding(0, 0, 0, dp(12))
+        sumView.setPadding(0, 0, 0, dp(10))
         box.addView(sumView)
+
+        val quickAddBtn = nestedActionButton(
+            "＋ 이 날짜에 바로 추가",
+            "메모·일정을 한 줄로 빠르게 기록",
+            3
+        ) {
+            quickAddEventForDay(y, m, d)
+        }
+        box.addView(quickAddBtn, LinearLayout.LayoutParams(-1, -2))
 
         val guide = label("메뉴를 선택하세요", 12.5f, true)
         guide.setTextColor(Color.parseColor("#6B7A90"))
-        guide.setPadding(0, 0, 0, dp(8))
+        guide.setPadding(0, dp(12), 0, dp(8))
         box.addView(guide)
 
         val memoBtn = nestedActionButton(
@@ -891,9 +937,9 @@ class MainActivity : Activity() {
         head.gravity = Gravity.CENTER_VERTICAL
         val prev = label("‹", 28f, true)
         prev.gravity = Gravity.CENTER
-        prev.setPadding(dp(14), 0, dp(14), 0)
+        prev.setPadding(dp(12), 0, dp(10), 0)
         head.addView(prev)
-        monthTitle = label("", 20f, true)
+        monthTitle = label("", 19f, true)
         monthTitle.gravity = Gravity.CENTER
         monthTitle.setTextColor(Color.parseColor("#1F3A68"))
         monthTitle.setOnClickListener { pickYearMonth() }
@@ -902,15 +948,47 @@ class MainActivity : Activity() {
         todayBtn = label("오늘", 12f, true)
         todayBtn.gravity = Gravity.CENTER
         styleButton(todayBtn, 0, 12)
-        todayBtn.setPadding(dp(12), dp(5), dp(12), dp(5))
+        todayBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
         todayBtn.setOnClickListener { goToday() }
         val tlp = LinearLayout.LayoutParams(-2, -2)
-        tlp.setMargins(0, 0, dp(2), 0)
+        tlp.setMargins(0, 0, dp(6), 0)
         head.addView(todayBtn, tlp)
+
+        val now = Calendar.getInstance()
+        val quickBtn = label("메모", 12f, true)
+        quickBtn.gravity = Gravity.CENTER
+        styleButton(quickBtn, 1, 12)
+        quickBtn.setPadding(dp(9), dp(5), dp(9), dp(5))
+        quickBtn.setOnClickListener {
+            openNestedDay(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH), "memo")
+        }
+        val qlp = LinearLayout.LayoutParams(-2, -2)
+        qlp.setMargins(0, 0, dp(4), 0)
+        head.addView(quickBtn, qlp)
+
+        val musicQuickBtn = label("음악", 12f, true)
+        musicQuickBtn.gravity = Gravity.CENTER
+        styleButton(musicQuickBtn, 2, 12)
+        musicQuickBtn.setPadding(dp(9), dp(5), dp(9), dp(5))
+        musicQuickBtn.setOnClickListener {
+            openNestedDay(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH), "music")
+        }
+        val mqlp = LinearLayout.LayoutParams(-2, -2)
+        mqlp.setMargins(0, 0, dp(4), 0)
+        head.addView(musicQuickBtn, mqlp)
+
+        val myQuickBtn = label("MY", 12f, true)
+        myQuickBtn.gravity = Gravity.CENTER
+        styleButton(myQuickBtn, 3, 12)
+        myQuickBtn.setPadding(dp(9), dp(5), dp(9), dp(5))
+        myQuickBtn.setOnClickListener {
+            openNestedDay(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH), "my")
+        }
+        head.addView(myQuickBtn, LinearLayout.LayoutParams(-2, -2))
 
         val next = label("›", 28f, true)
         next.gravity = Gravity.CENTER
-        next.setPadding(dp(14), 0, dp(14), 0)
+        next.setPadding(dp(10), 0, dp(12), 0)
         head.addView(next)
         cal.addView(head)
 
