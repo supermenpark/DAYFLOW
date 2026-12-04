@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.icu.util.ChineseCalendar
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -25,6 +26,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Calendar
+import java.util.GregorianCalendar
 
 class MainActivity : Activity() {
 
@@ -145,6 +147,21 @@ class MainActivity : Activity() {
         v.isAllCaps = false
         v.elevation = 0f
         v.stateListAnimator = null
+    }
+
+    private fun lunarText(y: Int, m: Int, d: Int): String {
+        return try {
+            val greg = GregorianCalendar(y, m - 1, d)
+            val cc = ChineseCalendar()
+            cc.timeInMillis = greg.timeInMillis
+            val lMonth = cc.get(ChineseCalendar.MONTH) + 1
+            val lDay = cc.get(ChineseCalendar.DAY_OF_MONTH)
+            val isLeap = cc.get(ChineseCalendar.IS_LEAP_MONTH) == 1
+            val prefix = if (isLeap) "윤" else ""
+            "음력 ${prefix}${lMonth}월 ${lDay}일"
+        } catch (_: Exception) {
+            "음력 정보 없음"
+        }
     }
 
     private fun resetToday() {
@@ -728,9 +745,11 @@ class MainActivity : Activity() {
         val events = Scheduler.loadEvents(this, y, m, d)
         val wText = Weather.detail(this, y, m, d)
         val fScore = Fortune.score(y, m, d, 0)
+        val lText = lunarText(y, m, d)
 
         val meta = StringBuilder()
-        meta.append("${weatherIcon(wText)} $wText · 운세 ${fScore}점")
+        meta.append("🌙 $lText")
+        meta.append("\n${weatherIcon(wText)} $wText · 운세 ${fScore}점")
         if (holiday != null) meta.append("\n🎉 공휴일: $holiday")
         if (dday != null) meta.append("\n📌 D-day: $dday")
 
@@ -1286,22 +1305,4 @@ class MainActivity : Activity() {
                     cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
                     cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
 
-                    if (isToday) cell.background = engraved(0, 12)
-                    cell.setOnClickListener {
-                        openNestedDay(year, month, d, null)
-                    }
-                }
-                weekRow.addView(cell, wrap())
-                day += 1
-            }
-            gridBox.addView(weekRow)
-        }
-    }
-
-    companion object {
-        private const val REQ_NOTIFICATION = 1
-        private const val REQ_PICK_BANNER = 77
-        private const val REQ_VOICE = 55
-        private const val REQ_RINGTONE = 88
-    }
-}
+                    if (isToday) cell.background = engraved(
