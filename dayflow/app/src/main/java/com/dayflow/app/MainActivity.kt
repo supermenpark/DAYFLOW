@@ -302,6 +302,32 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
+        val isDone = rawText.startsWith("[완료] ")
+        val cleanText = if (isDone) rawText.removePrefix("[완료] ") else rawText
+        val toggleLabel = if (isDone) "미완료로 되돌리기" else "완료 표시하기"
+
+        AlertDialog.Builder(this)
+            .setTitle(cleanText)
+            .setItems(arrayOf(toggleLabel, "삭제하기")) { _, which ->
+                val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
+                if (index !in list.indices) return@setItems
+                if (which == 0) {
+                    list[index] = if (isDone) cleanText else "[완료] $cleanText"
+                    Scheduler.saveEvents(this, y, m, d, list)
+                    Toast.makeText(this, if (isDone) "완료 해제했어요" else "완료 처리했어요", Toast.LENGTH_SHORT).show()
+                } else if (which == 1) {
+                    list.removeAt(index)
+                    Scheduler.saveEvents(this, y, m, d, list)
+                    Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
+                }
+                WidgetProvider.refresh(this)
+                show(0)
+            }
+            .setNegativeButton("닫기", null)
+            .show()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
@@ -449,6 +475,53 @@ class MainActivity : Activity() {
             text.contains("구름") -> "⛅"
             else -> "☀️"
         }
+    }
+
+    private fun todayFocusCard(): View {
+        val now = Calendar.getInstance()
+        val y = now.get(Calendar.YEAR)
+        val m = now.get(Calendar.MONTH) + 1
+        val d = now.get(Calendar.DAY_OF_MONTH)
+
+        val c = card()
+        val h = label("📌 오늘 일정 & D-day", 15f, true)
+        h.setTextColor(Color.parseColor("#1F3A68"))
+        c.addView(h)
+
+        val ddayText = Extra.ddayNext(this) ?: Extra.ddayGet(this, y, m, d)
+        if (ddayText != null) {
+            val pinView = label("D-day · $ddayText", 13f, true)
+            pinView.setTextColor(Color.parseColor("#6A3DE8"))
+            pinView.setPadding(0, dp(6), 0, dp(2))
+            c.addView(pinView)
+        }
+
+        val todayEvents = Scheduler.loadEvents(this, y, m, d)
+        if (todayEvents.isEmpty()) {
+            val emptyView = label("오늘 등록된 일정이 없어요. 눌러서 바로 추가해 보세요.", 13f, false)
+            emptyView.setTextColor(Color.parseColor("#6B7A90"))
+            emptyView.setPadding(0, dp(6), 0, 0)
+            c.addView(emptyView)
+        } else {
+            todayEvents.take(3).forEach { ev ->
+                val done = ev.startsWith("[완료] ")
+                val itemView = label(if (done) "✓ ${ev.removePrefix("[완료] ")}" else "• $ev", 13.5f, !done)
+                itemView.setTextColor(Color.parseColor(if (done) "#9AA6B8" else "#26364A"))
+                itemView.setPadding(0, dp(5), 0, 0)
+                c.addView(itemView)
+            }
+            if (todayEvents.size > 3) {
+                val moreView = label("외 ${todayEvents.size - 3}건 더 보기", 12f, false)
+                moreView.setTextColor(Color.parseColor("#6B7A90"))
+                moreView.setPadding(0, dp(4), 0, 0)
+                c.addView(moreView)
+            }
+        }
+
+        c.setOnClickListener {
+            openNestedDay(y, m, d, null)
+        }
+        return c
     }
 
     private fun summaryCard(): View {
@@ -656,27 +729,47 @@ class MainActivity : Activity() {
         val wText = Weather.detail(this, y, m, d)
         val fScore = Fortune.score(y, m, d, 0)
 
-        val summary = StringBuilder()
-        summary.append("${weatherIcon(wText)} $wText · 운세 ${fScore}점")
-        if (holiday != null) summary.append("\n🎉 공휴일: $holiday")
-        if (dday != null) summary.append("\n📌 D-day: $dday")
-        if (events.isEmpty()) {
-            summary.append("\n🗓 등록된 일정이 없어요")
-        } else {
-            summary.append("\n🗓 일정 ${events.size}건:")
-            events.take(4).forEach { ev ->
-                summary.append("\n  • $ev")
-            }
-            if (events.size > 4) {
-                summary.append("\n  • 외 ${events.size - 4}건")
-            }
-        }
+        val meta = StringBuilder()
+        meta.append("${weatherIcon(wText)} $wText · 운세 ${fScore}점")
+        if (holiday != null) meta.append("\n🎉 공휴일: $holiday")
+        if (dday != null) meta.append("\n📌 D-day: $dday")
 
-        val sumView = label(summary.toString(), 13.5f, false)
-        sumView.setTextColor(Color.parseColor("#26364A"))
-        sumView.setLineSpacing(0f, 1.25f)
-        sumView.setPadding(0, 0, 0, dp(10))
-        box.addView(sumView)
+        val metaView = label(meta.toString(), 13.5f, false)
+        metaView.setTextColor(Color.parseColor("#26364A"))
+        metaView.setLineSpacing(0f, 1.25f)
+        metaView.setPadding(0, 0, 0, dp(10))
+        box.addView(metaView)
+
+        val evTitle = label(
+            if (events.isEmpty()) "🗓 등록된 일정이 없어요" else "🗓 일정 ${events.size}건 (탭해서 완료/삭제)",
+            12.5f,
+            true
+        )
+        evTitle.setTextColor(Color.parseColor("#1F3A68"))
+        evTitle.setPadding(0, 0, 0, dp(6))
+        box.addView(evTitle)
+
+        if (events.isNotEmpty()) {
+            val evListBox = LinearLayout(this)
+            evListBox.orientation = LinearLayout.VERTICAL
+            evListBox.background = round("#F5F8FC", 12)
+            evListBox.setPadding(dp(10), dp(8), dp(10), dp(8))
+
+            events.forEachIndexed { idx, raw ->
+                val done = raw.startsWith("[완료] ")
+                val clean = if (done) raw.removePrefix("[완료] ") else raw
+                val rowTv = label(if (done) "✓ $clean" else "• $clean", 13f, !done)
+                rowTv.setTextColor(Color.parseColor(if (done) "#9AA6B8" else "#26364A"))
+                rowTv.setPadding(dp(4), dp(6), dp(4), dp(6))
+                rowTv.setOnClickListener {
+                    handleEventTap(y, m, d, idx, raw)
+                }
+                evListBox.addView(rowTv, LinearLayout.LayoutParams(-1, -2))
+            }
+            val evBoxLp = LinearLayout.LayoutParams(-1, -2)
+            evBoxLp.bottomMargin = dp(10)
+            box.addView(evListBox, evBoxLp)
+        }
 
         val quickAddBtn = nestedActionButton(
             "＋ 이 날짜에 바로 추가",
@@ -1030,6 +1123,7 @@ class MainActivity : Activity() {
         lp.setMargins(dp(8), dp(-24), dp(8), dp(12))
         root.addView(cal, lp)
 
+        addCard(root, todayFocusCard(), 12)
         addCard(root, summaryCard(), 12)
         addCard(root, fortuneCard(), 12)
         addCard(root, briefCard(), 20)
