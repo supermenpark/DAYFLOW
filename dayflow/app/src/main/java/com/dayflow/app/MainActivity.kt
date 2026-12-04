@@ -240,7 +240,9 @@ class DayActivity : Activity() {
             }
             .setNegativeButton("취소", null)
             .show()
-    }    private fun buildMusicCard(root: LinearLayout) {
+    }
+
+    private fun buildMusicCard(root: LinearLayout) {
         val mc = card()
         mc.addView(label("🎵 이 날의 음악", 17f, true, "#26364A"))
 
@@ -503,7 +505,9 @@ class DayActivity : Activity() {
         root.addView(back, blp)
 
         return scroll
-    }    private fun saveMemoIfOpen() {
+    }
+
+    private fun saveMemoIfOpen() {
         if (mode == 1 && ::memoInput.isInitialized) {
             Scheduler.setMemo(this, y, m, d, memoInput.text.toString().trim())
         }
@@ -703,4 +707,3 @@ class DayActivity : Activity() {
         showEvents()
     }
 }
-
