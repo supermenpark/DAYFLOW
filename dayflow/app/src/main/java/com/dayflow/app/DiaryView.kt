@@ -273,7 +273,7 @@ object DiaryView {
         input.setHintTextColor(Color.parseColor("#AAAAAA"))
         input.hint = "이 날은 어땠나요?\n\n기억하고 싶은 일, 생각, 감정을 자유롭게 적어보세요."
         input.gravity = Gravity.TOP or Gravity.START
-        input.minLines = 10
+        input.minLines = 6
         input.setPadding(dp(c, 4), dp(c, 8), dp(c, 4), dp(c, 8))
         input.background = null
         input.inputType = InputType.TYPE_CLASS_TEXT or
@@ -282,11 +282,7 @@ object DiaryView {
         input.setText(prefs(c).getString(key, "") ?: "")
         paper.addView(input, LinearLayout.LayoutParams(-1, -2))
 
-        val plp = LinearLayout.LayoutParams(-1, -2)
-        plp.setMargins(0, dp(c, 14), 0, dp(c, 14))
-        root.addView(paper, plp)
-
-        // 저장 버튼 (음각)
+        // 저장 버튼 (음각) - 일기 칸 위쪽에 둬서 항상 보이게
         val saveBtn = Button(c)
         saveBtn.text = "일기 저장하기"
         saveBtn.textSize = 16f
@@ -304,7 +300,13 @@ object DiaryView {
             val cb = onSaved
             if (cb != null) cb() else refresh(c, sv)
         }
-        root.addView(saveBtn, LinearLayout.LayoutParams(-1, dp(c, 52)))
+        val slp = LinearLayout.LayoutParams(-1, dp(c, 52))
+        slp.setMargins(0, dp(c, 14), 0, 0)
+        root.addView(saveBtn, slp)
+
+        val plp = LinearLayout.LayoutParams(-1, -2)
+        plp.setMargins(0, dp(c, 14), 0, dp(c, 14))
+        root.addView(paper, plp)
 
         // 월간 기분 그래프
         val kc = parse(key)
