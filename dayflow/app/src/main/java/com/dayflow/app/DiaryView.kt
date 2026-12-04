@@ -27,6 +27,14 @@ object DiaryView {
     private var key = ""
     private val dows = arrayOf("일", "월", "화", "수", "목", "금", "토")
 
+    // 일기를 저장한 뒤 실행할 동작 (메뉴 화면에서 정해 줘요. 없으면 새로고침)
+    var onSaved: (() -> Unit)? = null
+
+    // 오늘이 아니라 누른 날짜의 일기를 열기
+    fun openDate(y: Int, m: Int, d: Int) {
+        key = Extra.key(y, m, d)
+    }
+
     private fun dp(c: Context, v: Int): Int {
         return (v * c.resources.displayMetrics.density).toInt()
     }
@@ -117,10 +125,6 @@ object DiaryView {
         return engraved(c, radiusDp, "#D3E2F8", "#EAF2FD", "#B7CBEA")
     }
 
-    private fun engravedSoft(c: Context, radiusDp: Int): Drawable {
-        return engraved(c, radiusDp, "#E6EEFA", "#F7FAFE", "#CFDAEC")
-    }
-
     private fun save(c: Context, k: String, text: String) {
         val e = prefs(c).edit()
         if (text.isBlank()) e.remove(k) else e.putString(k, text)
@@ -178,10 +182,11 @@ object DiaryView {
         if (key.isEmpty()) key = todayKey
 
         val sv = ScrollView(c)
-        sv.setBackgroundColor(Color.parseColor("#F4F7FB"))
+        sv.setBackgroundColor(Color.TRANSPARENT)
         val root = LinearLayout(c)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(c, 16), dp(c, 32), dp(c, 16), dp(c, 30))
+        // 맨 아래 여백을 넉넉히 둬서 마지막 내용이 잘리지 않게
+        root.setPadding(dp(c, 16), dp(c, 32), dp(c, 16), dp(c, 140))
         sv.addView(root)
 
         root.addView(tv(c, "📖 나의 다이어리", 25f, true, "#26364A"))
@@ -222,7 +227,6 @@ object DiaryView {
         }
 
         if (key != todayKey) {
-            // 오늘로 돌아가기 (음각 칩)
             val back = tv(c, "오늘로 돌아가기", 12f, true, "#25477D")
             back.gravity = Gravity.CENTER
             back.background = engravedMain(c, 16)
@@ -297,7 +301,8 @@ object DiaryView {
             val imm = c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.hideSoftInputFromWindow(input.windowToken, 0)
             Toast.makeText(c, nice(key) + " 일기를 저장했어요.", Toast.LENGTH_SHORT).show()
-            refresh(c, sv)
+            val cb = onSaved
+            if (cb != null) cb() else refresh(c, sv)
         }
         root.addView(saveBtn, LinearLayout.LayoutParams(-1, dp(c, 52)))
 
