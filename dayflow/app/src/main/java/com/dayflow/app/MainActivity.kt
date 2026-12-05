@@ -1,3 +1,4 @@
+
 package com.dayflow.app
 
 import android.app.Activity
@@ -320,7 +321,6 @@ class MainActivity : Activity() {
         LocalMusic.onResult(requestCode, grantResults)
     }
 
-    // 날짜 화면에서 메인의 탭으로 돌아올 때 (1 메모, 2 음악, 4 MY)
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         val t = intent?.getIntExtra("tab", -1) ?: -1
@@ -376,6 +376,7 @@ class MainActivity : Activity() {
         i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmRinger.uri(this))
         startActivityForResult(i, REQ_RINGTONE)
     }
+
     private fun banner(): View {
         val box = FrameLayout(this)
         val bgd = BgImage.drawable(this)
@@ -893,15 +894,12 @@ class MainActivity : Activity() {
                     val wcolor = if (isToday) "#1F3A68" else "#1976D2"
                     val scolor = if (isToday) "#1F3A68" else "#7A5AE0"
 
-                    // 날짜
                     cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
 
-                    // 날씨 (데이터가 없어도 칸 높이가 흔들리지 않게 빈 글자로 채움)
                     var wtxt = Weather.label(this, year, month, d)
                     if (wtxt.isEmpty()) wtxt = " "
                     cell.addView(cellText(wtxt, 9f, wcolor, false))
 
-                    // 운세 점수
                     cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
 
                     if (isToday) cell.background = engraved(0, 12)
@@ -920,19 +918,14 @@ class MainActivity : Activity() {
         }
     }
 
-    companion object {
-        private const val REQ_NOTIFICATION = 1
-        private const val REQ_PICK_BANNER = 77
-        private const val REQ_VOICE = 55
-        private const val REQ_RINGTONE = 88
-    }
-}
+    // 클래스 내부로 이동한 D-day 전체 삭제 함수
     private fun clearAllDdays() {
         getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
         WidgetProvider.refresh(this)
         show(4)
     }
 
+    // 클래스 내부로 이동한 생일 선택 함수
     private fun pickBirth() {
         showScrollDateDialog("생일 선택 (위아래로 스크롤)", 1990, 1, 1) { yy, mm, dd ->
             Fortune.setBirth(this, yy, mm, dd)
@@ -940,3 +933,11 @@ class MainActivity : Activity() {
             show(4)
         }
     }
+
+    companion object {
+        private const val REQ_NOTIFICATION = 1
+        private const val REQ_PICK_BANNER = 77
+        private const val REQ_VOICE = 55
+        private const val REQ_RINGTONE = 88
+    }
+}
