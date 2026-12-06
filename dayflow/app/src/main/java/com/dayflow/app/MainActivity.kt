@@ -53,6 +53,10 @@ class MainActivity : Activity() {
     private var nestedSection: String? = null // null: 날짜, "memo": 메모, "music": 음악, "my": MY
     private var nestedSubAction: String? = null
 
+    // 앱을 나갔다 돌아왔을 때 메뉴 상태를 정리하기 위한 값
+    private var leftAt = 0L
+    private var keepNested = false
+
     private fun dp(v: Int): Int {
         return (v * resources.displayMetrics.density).toInt()
     }
@@ -457,6 +461,7 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        keepNested = true
         if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
             val u: Uri? = data.data
             if (u != null && BgImage.save(this, u)) {
@@ -496,6 +501,7 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        keepNested = true
         if (requestCode == REQ_NOTIFICATION) {
             return
         }
@@ -504,15 +510,26 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+
+        // 앱을 잠시라도 나갔다 돌아오면 달력 화면으로 (사진·알람음 선택 등에서 돌아올 때는 유지)
+        if (!keepNested && nestedDay != null && leftAt > 0L &&
+            System.currentTimeMillis() - leftAt > 2000L
+        ) {
+            nestedDay = null
+            nestedSection = null
+            nestedSubAction = null
+        }
+        keepNested = false
+
         if (AlarmRinger.ringing) showRingingDialog()
         if (ready) {
-            if (cur == 0) {
+            if (cur == 0 && !isEmbeddedActive()) {
                 show(0)
             }
             WidgetProvider.refresh(this)
             Weather.refresh(this) {
                 runOnUiThread {
-                    if (cur == 0 && !isFinishing) show(0)
+                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
                 }
             }
         }
@@ -1054,6 +1071,7 @@ class MainActivity : Activity() {
                 i.putExtra("y", y)
                 i.putExtra("m", m)
                 i.putExtra("d", d)
+                keepNested = true
                 startActivity(i)
             }
             val lp1 = LinearLayout.LayoutParams(-1, -2)
@@ -1184,7 +1202,7 @@ class MainActivity : Activity() {
                                 .setItems(Weather.names) { _, which ->
                                     Weather.setCity(this, which)
                                     Weather.refresh(this) {
-                                        runOnUiThread { if (cur == 0 && !isFinishing) show(0) }
+                                        runOnUiThread { if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0) }
                                     }
                                     show(0)
                                 }
@@ -1197,8 +1215,8 @@ class MainActivity : Activity() {
                         addPanelItem(panel, "🗑 D-day 모두 지우기") { clearAllDdays() }
                     }
                     "data" -> {
-                        addPanelItem(panel, "💾 백업 내보내기") { Backup.export(this) }
-                        addPanelItem(panel, "📥 백업 불러오기") { Backup.import(this) { show(0) } }
+                        addPanelItem(panel, "💾 백업 내보내기") { keepNested = true; Backup.export(this) }
+                        addPanelItem(panel, "📥 백업 불러오기") { keepNested = true; Backup.import(this) { show(0) } }
                         addPanelItem(panel, "🖼 홈 배너 사진 선택") {
                             val i = Intent(Intent.ACTION_GET_CONTENT)
                             i.type = "image/*"
@@ -1223,9 +1241,77 @@ class MainActivity : Activity() {
         parent.addView(tv, LinearLayout.LayoutParams(-1, -2))
     }
 
+    // 메모장·음악 플레이어가 열려 있는 동안은 화면을 다시 그리지 않음 (입력 중 글자 보호)
+    private fun isEmbeddedActive(): Boolean {
+        return nestedDay != null &&
+            (nestedSubAction == "memo_view" || nestedSubAction == "player")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        leftAt = System.currentTimeMillis()
+    }
+
+    override fun onBackPressed() {
+        when {
+            nestedSubAction != null -> {
+                nestedSubAction = null
+                show(0)
+            }
+            nestedSection != null -> {
+                nestedSection = null
+                show(0)
+            }
+            nestedDay != null -> closeNestedDay()
+            else -> super.onBackPressed()
+        }
+    }
+
+    // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
+    private fun buildEmbeddedScreen(title: String, backLabel: String, content: () -> View): View {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(0, dp(24), 0, 0)
+
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.setPadding(dp(12), dp(4), dp(12), dp(8))
+
+        val back = label(backLabel, 13f, true)
+        styleButton(back, 0, 12)
+        back.setPadding(dp(12), dp(6), dp(12), dp(6))
+        back.setOnClickListener {
+            nestedSubAction = null
+            show(0)
+        }
+        bar.addView(back)
+
+        val titleView = label(title, 16f, true)
+        titleView.setTextColor(Color.parseColor("#1F3A68"))
+        titleView.setPadding(dp(10), 0, dp(8), 0)
+        bar.addView(titleView, wrap())
+
+        val close = label("✕", 14f, true)
+        styleButton(close, 1, 12)
+        close.setPadding(dp(10), dp(5), dp(10), dp(5))
+        close.setOnClickListener { closeNestedDay() }
+        bar.addView(close)
+
+        col.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        col.addView(content(), LinearLayout.LayoutParams(-1, 0, 1f))
+        return col
+    }
+
     private fun buildHome(): View {
         val currentNested = nestedDay
         if (currentNested != null) {
+            if (nestedSection == "memo" && nestedSubAction == "memo_view") {
+                return buildEmbeddedScreen("📝 메모장", "‹ 메모 메뉴") { MemoView.build(this) }
+            }
+            if (nestedSection == "music" && nestedSubAction == "player") {
+                return buildEmbeddedScreen("🎵 음악 플레이어", "‹ 음악 메뉴") { MusicView.build(this) }
+            }
             return buildNestedFrame(currentNested.first, currentNested.second, currentNested.third)
         }
 
@@ -1456,7 +1542,7 @@ class MainActivity : Activity() {
         WidgetProvider.refresh(this)
         Weather.refresh(this) {
             runOnUiThread {
-                if (cur == 0 && !isFinishing) show(0)
+                if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
             }
         }
     }
