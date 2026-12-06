@@ -99,9 +99,8 @@ object Fortune {
         val y = cal.get(Calendar.YEAR)
         val m = cal.get(Calendar.MONTH) + 1
         val d = cal.get(Calendar.DAY_OF_MONTH)
-        message = today(y, m, d)
-        val lIdx = abs(y * 23 + m * 13 + d + birthMonth * 5 + birthDay) % LUCKY_ITEMS.size
-        lucky = LUCKY_ITEMS[lIdx]
+        message = message(y, m, d, 0)
+        lucky = lucky(y, m, d, 0)
     }
 
     private fun rebuildLabel() {
@@ -168,8 +167,17 @@ object Fortune {
         return 60 + (baseSeed % 36)
     }
 
-    fun today(year: Int, month: Int, day: Int): String {
-        val idx = abs(year * 19 + month * 11 + day + birthMonth * 3 + birthDay) % MESSAGES.size
+    fun message(year: Int, month: Int, day: Int, seedOffset: Int = 0): String {
+        val idx = abs(year * 19 + month * 11 + day + birthMonth * 3 + birthDay + seedOffset) % MESSAGES.size
         return MESSAGES[idx]
+    }
+
+    fun lucky(year: Int, month: Int, day: Int, seedOffset: Int = 0): String {
+        val idx = abs(year * 23 + month * 13 + day + birthMonth * 5 + birthDay + seedOffset) % LUCKY_ITEMS.size
+        return LUCKY_ITEMS[idx]
+    }
+
+    fun today(year: Int, month: Int, day: Int): String {
+        return message(year, month, day, 0)
     }
 }
