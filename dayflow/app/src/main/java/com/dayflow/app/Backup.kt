@@ -149,6 +149,12 @@ object AutoBackup {
         }
     }
 
+    fun autoRestoreIfAvailable(ctx: Context): Boolean {
+        val raw = readLatest(ctx) ?: return false
+        val restoredCount = restore(ctx, raw)
+        return restoredCount >= 0
+    }
+
     fun save(ctx: Context): Boolean {
         val text = try {
             dump(ctx)
