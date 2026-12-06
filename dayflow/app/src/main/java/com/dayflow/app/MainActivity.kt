@@ -1294,14 +1294,8 @@ class MainActivity : Activity() {
                                 Toast.makeText(this, "백업하지 못했어요", Toast.LENGTH_SHORT).show()
                             }
                         }
-                        addPanelItem(panel, "📥 백업 불러오기 (재설치 후)") {
-                            val text = DataMirror.readLatest(this)
-                            if (text != null && applyRestore(text)) {
-                                Toast.makeText(this, "백업을 불러왔어요", Toast.LENGTH_LONG).show()
-                                recreate()
-                            } else {
-                                pickBackupFile()
-                            }
+                        addPanelItem(panel, "📥 백업 파일 골라서 불러오기") {
+                            pickBackupFile()
                         }
                         addPanelItem(panel, "🖼 홈 배너 사진 선택") {
                             val i = Intent(Intent.ACTION_GET_CONTENT)
