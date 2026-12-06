@@ -25,7 +25,12 @@ import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.GregorianCalendar
 import java.util.Locale
 
@@ -56,6 +61,145 @@ class MainActivity : Activity() {
     // 앱을 나갔다 돌아왔을 때 메뉴 상태를 정리하기 위한 값
     private var leftAt = 0L
     private var keepNested = false
+
+    private object Backup {
+        private const val BACKUP_DIR = "dayflow_backups"
+        private const val LATEST_FILE = "dayflow_latest_backup.json"
+
+        private fun backupDir(context: Context): File {
+            val base = context.getExternalFilesDir(null) ?: context.filesDir
+            return File(base, BACKUP_DIR).apply { mkdirs() }
+        }
+
+        private fun latestFile(context: Context): File {
+            return File(backupDir(context), LATEST_FILE)
+        }
+
+        fun export(context: Context) {
+            try {
+                val root = JSONObject()
+                root.put("exportedAt", System.currentTimeMillis())
+
+                val ddayPrefs = context.getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE)
+                val ddayObj = JSONObject()
+                for ((k, v) in ddayPrefs.all) {
+                    if (v != null) ddayObj.put(k, v.toString())
+                }
+                root.put("dday", ddayObj)
+
+                val crashPrefs = context.getSharedPreferences("crash", Context.MODE_PRIVATE)
+                val prefsObj = JSONObject()
+                crashPrefs.getString("msg", null)?.let { prefsObj.put("crash_msg", it) }
+                root.put("meta", prefsObj)
+
+                val jsonText = root.toString(2)
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                val datedFile = File(backupDir(context), "dayflow_backup_$stamp.json")
+                datedFile.writeText(jsonText, Charsets.UTF_8)
+                latestFile(context).writeText(jsonText, Charsets.UTF_8)
+
+                Toast.makeText(
+                    context,
+                    "백업을 저장했어요: ${datedFile.name}",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "백업 내보내기 실패: ${e.message ?: "오류"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        fun import(context: Context, onImported: () -> Unit = {}) {
+            try {
+                val candidates = backupDir(context)
+                    .listFiles { f -> f.isFile && f.extension.equals("json", ignoreCase = true) }
+                    ?.sortedByDescending { it.lastModified() }
+                    .orEmpty()
+
+                if (candidates.isEmpty()) {
+                    Toast.makeText(context, "불러올 백업 파일이 없어요", Toast.LENGTH_SHORT).show()
+                    return
+                }
+
+                val labels = candidates.map { it.name }.toTypedArray()
+                AlertDialog.Builder(context)
+                    .setTitle("백업 파일 선택")
+                    .setItems(labels) { _, which ->
+                        applyBackupFile(context, candidates[which], onImported)
+                    }
+                    .setNegativeButton("취소", null)
+                    .show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "백업 불러오기 실패: ${e.message ?: "오류"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        private fun applyBackupFile(context: Context, file: File, onImported: () -> Unit) {
+            try {
+                val root = JSONObject(file.readText(Charsets.UTF_8))
+                val ddayObj = root.optJSONObject("dday")
+                if (ddayObj != null) {
+                    val editor = context.getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit()
+                    editor.clear()
+                    val keys = ddayObj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        editor.putString(key, ddayObj.optString(key, ""))
+                    }
+                    editor.apply()
+                }
+
+                val eventsArr: JSONArray? = root.optJSONArray("events")
+                if (eventsArr != null) {
+                    for (i in 0 until eventsArr.length()) {
+                        val item = eventsArr.optJSONObject(i) ?: continue
+                        val y = item.optInt("y", -1)
+                        val m = item.optInt("m", -1)
+                        val d = item.optInt("d", -1)
+                        val listArr = item.optJSONArray("items")
+                        if (y > 0 && m in 1..12 && d in 1..31 && listArr != null) {
+                            val list = mutableListOf<String>()
+                            for (j in 0 until listArr.length()) {
+                                list.add(listArr.optString(j, ""))
+                            }
+                            Scheduler.saveEvents(context, y, m, d, list)
+                        }
+                    }
+                }
+
+                val memosArr: JSONArray? = root.optJSONArray("memos")
+                if (memosArr != null) {
+                    for (i in 0 until memosArr.length()) {
+                        val item = memosArr.optJSONObject(i) ?: continue
+                        val y = item.optInt("y", -1)
+                        val m = item.optInt("m", -1)
+                        val d = item.optInt("d", -1)
+                        val text = item.optString("text", "")
+                        if (y > 0 && m in 1..12 && d in 1..31) {
+                            Scheduler.setMemo(context, y, m, d, text)
+                        }
+                    }
+                }
+
+                WidgetProvider.refresh(context)
+                Toast.makeText(context, "백업을 불러왔어요: ${file.name}", Toast.LENGTH_SHORT).show()
+                onImported()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "백업 복원 실패: ${e.message ?: "오류"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
 
     private fun dp(v: Int): Int {
         return (v * resources.displayMetrics.density).toInt()
@@ -1759,52 +1903,4 @@ class MainActivity : Activity() {
 
         val today = Calendar.getInstance()
         val ty = today.get(Calendar.YEAR)
-        val tm = today.get(Calendar.MONTH) + 1
-        val td = today.get(Calendar.DAY_OF_MONTH)
-
-        todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
-
-        var day = 1 - startOffset
-        while (day <= daysInMonth) {
-            val weekRow = LinearLayout(this)
-            weekRow.orientation = LinearLayout.HORIZONTAL
-            for (col in 0..6) {
-                val cell = LinearLayout(this)
-                cell.orientation = LinearLayout.VERTICAL
-                cell.gravity = Gravity.CENTER_HORIZONTAL
-                cell.setPadding(0, dp(6), 0, dp(6))
-                if (day in 1..daysInMonth) {
-                    val d = day
-                    val holiday = CalData.holidayOf(year, month, d)
-                    val isToday = year == ty && month == tm && d == td
-                    var color = "#222222"
-                    if (col == 0 || holiday != null) color = "#E53935"
-                    else if (col == 6) color = "#1976D2"
-                    if (isToday) color = "#1F3A68"
-
-                    val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
-                    val hasMemo = Scheduler.getMemo(this, year, month, d).isNotBlank()
-                    val hasDday = Extra.ddayGet(this, year, month, d) != null
-                    val wcolor = if (isToday) "#1F3A68" else "#1976D2"
-                    val scolor = if (isToday) "#1F3A68" else "#7A5AE0"
-
-                    cell.addView(cellText(d.toString(), 14f, color, true))
-
-                    val dotsLp = LinearLayout.LayoutParams(-2, dp(8))
-                    dotsLp.topMargin = dp(2)
-                    cell.addView(dotRow(hasEvent, hasMemo, hasDday), dotsLp)
-                    cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
-                    cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
-
-                    if (isToday) cell.background = engraved(0, 10)
-                    cell.setOnClickListener {
-                        openNestedDay(year, month, d, null, null)
-                    }
-                }
-                weekRow.addView(cell, wrap())
-                day += 1
-            }
-            gridBox.addView(weekRow)
-        }
-    }
-}
+        
