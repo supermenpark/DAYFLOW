@@ -575,7 +575,7 @@ class DayActivity : Activity() {
     override fun onStop() {
         super.onStop()
         try {
-            AutoBackup.saveIfReady(this)
+            DataMirror.saveIfReady(this)
         } catch (_: Throwable) {
         }
     }
