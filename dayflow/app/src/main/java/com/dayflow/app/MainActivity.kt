@@ -1242,6 +1242,16 @@ class MainActivity : Activity() {
     }
 
     // 메모장·음악 플레이어가 열려 있는 동안은 화면을 다시 그리지 않음 (입력 중 글자 보호)
+    // 메모는 날짜 상세 화면(DayActivity)에서 쓰고 저장함
+    private fun openDayEditor(y: Int, m: Int, d: Int) {
+        val i = Intent(this, DayActivity::class.java)
+        i.putExtra("y", y)
+        i.putExtra("m", m)
+        i.putExtra("d", d)
+        keepNested = true
+        startActivity(i)
+    }
+
     private fun isEmbeddedActive(): Boolean {
         return nestedDay != null &&
             (nestedSubAction == "memo_view" || nestedSubAction == "player")
@@ -1268,7 +1278,12 @@ class MainActivity : Activity() {
     }
 
     // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
-    private fun buildEmbeddedScreen(title: String, backLabel: String, content: () -> View): View {
+    private fun buildEmbeddedScreen(
+        title: String,
+        backLabel: String,
+        extra: View?,
+        content: () -> View
+    ): View {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(0, dp(24), 0, 0)
@@ -1299,7 +1314,16 @@ class MainActivity : Activity() {
         bar.addView(close)
 
         col.addView(bar, LinearLayout.LayoutParams(-1, -2))
-        col.addView(content(), LinearLayout.LayoutParams(-1, 0, 1f))
+
+        if (extra != null) {
+            val elp = LinearLayout.LayoutParams(-1, -2)
+            elp.setMargins(dp(12), 0, dp(12), dp(8))
+            col.addView(extra, elp)
+        }
+
+        val holder = FrameLayout(this)
+        holder.addView(content(), FrameLayout.LayoutParams(-1, -1))
+        col.addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
         return col
     }
 
@@ -1307,10 +1331,17 @@ class MainActivity : Activity() {
         val currentNested = nestedDay
         if (currentNested != null) {
             if (nestedSection == "memo" && nestedSubAction == "memo_view") {
-                return buildEmbeddedScreen("📝 메모장", "‹ 메모 메뉴") { MemoView.build(this) }
+                val writeBtn = nestedActionButton(
+                    "✏️ ${currentNested.second}월 ${currentNested.third}일 메모 쓰기",
+                    "눌러서 글을 쓰고 저장해요",
+                    3
+                ) {
+                    openDayEditor(currentNested.first, currentNested.second, currentNested.third)
+                }
+                return buildEmbeddedScreen("📝 메모장", "‹ 메모 메뉴", writeBtn) { MemoView.build(this) }
             }
             if (nestedSection == "music" && nestedSubAction == "player") {
-                return buildEmbeddedScreen("🎵 음악 플레이어", "‹ 음악 메뉴") { MusicView.build(this) }
+                return buildEmbeddedScreen("🎵 음악 플레이어", "‹ 음악 메뉴", null) { MusicView.build(this) }
             }
             return buildNestedFrame(currentNested.first, currentNested.second, currentNested.third)
         }
