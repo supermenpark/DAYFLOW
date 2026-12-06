@@ -22,6 +22,12 @@ object Fortune {
     var label: String = ""
         private set
 
+    var message: String = ""
+        private set
+
+    var lucky: String = ""
+        private set
+
     private val ZODIAC_ANIMALS = arrayOf(
         "원숭이띠", "닭띠", "개띠", "돼지띠",
         "쥐띠", "소띠", "호랑이띠", "토끼띠",
@@ -37,6 +43,15 @@ object Fortune {
         "불필요한 고민을 덜어낼수록 중요한 일에 힘이 실립니다."
     )
 
+    private val LUCKY_ITEMS = arrayOf(
+        "따뜻한 차 한 잔",
+        "하늘색 메모지",
+        "산책 15분",
+        "여유 있는 출발",
+        "깔끔한 책상 정리",
+        "짧은 감사 인사"
+    )
+
     fun load(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         birthYear = prefs.getInt(KEY_YEAR, 0)
@@ -44,6 +59,7 @@ object Fortune {
         birthDay = prefs.getInt(KEY_DAY, 0)
         birthIsLunar = prefs.getBoolean(KEY_IS_LUNAR, false)
         rebuildLabel()
+        refreshDaily(Calendar.getInstance())
     }
 
     fun setBirth(context: Context, year: Int, month: Int, day: Int, isLunar: Boolean = false) {
@@ -61,6 +77,7 @@ object Fortune {
             .apply()
 
         rebuildLabel()
+        refreshDaily(Calendar.getInstance())
     }
 
     fun clearBirth(context: Context) {
@@ -75,6 +92,16 @@ object Fortune {
             .apply()
 
         label = ""
+        refreshDaily(Calendar.getInstance())
+    }
+
+    private fun refreshDaily(cal: Calendar) {
+        val y = cal.get(Calendar.YEAR)
+        val m = cal.get(Calendar.MONTH) + 1
+        val d = cal.get(Calendar.DAY_OF_MONTH)
+        message = today(y, m, d)
+        val lIdx = abs(y * 23 + m * 13 + d + birthMonth * 5 + birthDay) % LUCKY_ITEMS.size
+        lucky = LUCKY_ITEMS[lIdx]
     }
 
     private fun rebuildLabel() {
@@ -88,7 +115,6 @@ object Fortune {
         label = "$animal · $sign"
     }
 
-    // 음력 생일이면 양력 (년, 월, 일)로 변환, 양력이면 그대로 반환
     fun toSolarDate(year: Int, month: Int, day: Int, isLunar: Boolean): Triple<Int, Int, Int> {
         if (!isLunar) return Triple(year, month, day)
         return try {
@@ -118,7 +144,6 @@ object Fortune {
         return ZODIAC_ANIMALS[idx]
     }
 
-    // 양력 (월, 일) 기준 12별자리 판별
     fun starSign(month: Int, day: Int): String {
         if (month !in 1..12 || day !in 1..31) return ""
         return when (month) {
