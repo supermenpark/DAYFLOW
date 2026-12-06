@@ -572,6 +572,14 @@ class DayActivity : Activity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        try {
+            AutoBackup.saveIfReady(this)
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun removeEvent(idx: Int) {
         val cur = Scheduler.loadEvents(this, y, m, d)
 
