@@ -27,6 +27,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.Calendar
 import java.util.GregorianCalendar
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -190,6 +191,95 @@ class MainActivity : Activity() {
         return c.getActualMaximum(Calendar.DAY_OF_MONTH)
     }
 
+    // ───────── 일정 도우미 (새 기능용) ─────────
+
+    private fun isDone(raw: String): Boolean {
+        return raw.startsWith("[완료] ")
+    }
+
+    // 저장된 형태가 "시|분|내용" 이면 "09:30  내용" 으로 보기 좋게 바꿈
+    private fun eventText(raw: String): String {
+        val core = if (isDone(raw)) raw.removePrefix("[완료] ") else raw
+        val p = core.split("|")
+        if (p.size >= 3) {
+            val hh = p[0].trim().toIntOrNull()
+            val mm = p[1].trim().toIntOrNull()
+            if (hh != null && mm != null) {
+                return String.format(
+                    Locale.getDefault(),
+                    "%02d:%02d  %s",
+                    hh,
+                    mm,
+                    p.drop(2).joinToString("|")
+                )
+            }
+        }
+        return core
+    }
+
+    private fun shiftDay(y: Int, m: Int, d: Int, delta: Int): Triple<Int, Int, Int> {
+        val c = Calendar.getInstance()
+        c.set(y, m - 1, d, 12, 0, 0)
+        c.add(Calendar.DAY_OF_MONTH, delta)
+        return Triple(
+            c.get(Calendar.YEAR),
+            c.get(Calendar.MONTH) + 1,
+            c.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    private fun weekdayKo(y: Int, m: Int, d: Int): String {
+        val c = Calendar.getInstance()
+        c.set(y, m - 1, d, 12, 0, 0)
+        val names = arrayOf("일", "월", "화", "수", "목", "금", "토")
+        return names[c.get(Calendar.DAY_OF_WEEK) - 1]
+    }
+
+    // 일정 하나를 다른 날짜로 옮김 (옮기면 미완료 상태로 바뀜)
+    private fun moveEvent(y: Int, m: Int, d: Int, index: Int, delta: Int): Boolean {
+        val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
+        if (index !in list.indices) return false
+
+        val item = list.removeAt(index)
+        val t = shiftDay(y, m, d, delta)
+        val target = Scheduler.loadEvents(this, t.first, t.second, t.third).toMutableList()
+        target.add(if (isDone(item)) item.removePrefix("[완료] ") else item)
+
+        Scheduler.saveEvents(this, y, m, d, list)
+        Scheduler.saveEvents(this, t.first, t.second, t.third, target)
+        return true
+    }
+
+    // 어제 못 끝낸 일정을 오늘로 가져옴
+    private fun carryOverYesterday() {
+        val now = Calendar.getInstance()
+        val y = now.get(Calendar.YEAR)
+        val m = now.get(Calendar.MONTH) + 1
+        val d = now.get(Calendar.DAY_OF_MONTH)
+        val yd = shiftDay(y, m, d, -1)
+
+        val yesterdayList = Scheduler.loadEvents(this, yd.first, yd.second, yd.third)
+        val todayList = Scheduler.loadEvents(this, y, m, d).toMutableList()
+        val keep = mutableListOf<String>()
+        var moved = 0
+
+        for (e in yesterdayList) {
+            if (isDone(e)) {
+                keep.add(e)
+            } else {
+                todayList.add(e)
+                moved++
+            }
+        }
+
+        Scheduler.saveEvents(this, yd.first, yd.second, yd.third, keep)
+        Scheduler.saveEvents(this, y, m, d, todayList)
+
+        Toast.makeText(this, "${moved}건을 오늘로 가져왔어요", Toast.LENGTH_SHORT).show()
+        WidgetProvider.refresh(this)
+        show(0)
+    }
+
     private fun showScrollDateDialog(
         title: String,
         initYear: Int,
@@ -327,20 +417,33 @@ class MainActivity : Activity() {
     }
 
     private fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
-        val isDone = rawText.startsWith("[완료] ")
-        val cleanText = if (isDone) rawText.removePrefix("[완료] ") else rawText
-        val toggleLabel = if (isDone) "미완료로 되돌리기" else "완료 표시하기"
+        val done = isDone(rawText)
+        val core = if (done) rawText.removePrefix("[완료] ") else rawText
+        val toggleLabel = if (done) "미완료로 되돌리기" else "완료 표시하기"
 
         AlertDialog.Builder(this)
-            .setTitle(cleanText)
-            .setItems(arrayOf(toggleLabel, "삭제하기")) { _, which ->
+            .setTitle(eventText(rawText))
+            .setItems(arrayOf(toggleLabel, "내일로 미루기", "삭제하기")) { _, which ->
                 val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
                 if (index !in list.indices) return@setItems
+
                 if (which == 0) {
-                    list[index] = if (isDone) cleanText else "[완료] $cleanText"
+                    list[index] = if (done) core else "[완료] $core"
                     Scheduler.saveEvents(this, y, m, d, list)
-                    Toast.makeText(this, if (isDone) "완료 해제했어요" else "완료 처리했어요", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this,
+                        if (done) "완료 해제했어요" else "완료 처리했어요",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 } else if (which == 1) {
+                    if (moveEvent(y, m, d, index, 1)) {
+                        Toast.makeText(
+                            this,
+                            "내일로 미뤘어요 (알람은 옮겨지지 않아요)",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                } else if (which == 2) {
                     list.removeAt(index)
                     Scheduler.saveEvents(this, y, m, d, list)
                     Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
@@ -520,6 +623,18 @@ class MainActivity : Activity() {
             c.addView(pinView)
         }
 
+        // 어제 못 끝낸 일 이어받기
+        val yd = shiftDay(y, m, d, -1)
+        val undoneYesterday = Scheduler.loadEvents(this, yd.first, yd.second, yd.third)
+            .count { !isDone(it) }
+        if (undoneYesterday > 0) {
+            val carry = label("↩ 어제 못 끝낸 일 ${undoneYesterday}건 · 눌러서 오늘로 가져오기", 12.5f, true)
+            carry.setTextColor(Color.parseColor("#B26A00"))
+            carry.setPadding(0, dp(8), 0, dp(2))
+            carry.setOnClickListener { carryOverYesterday() }
+            c.addView(carry)
+        }
+
         val todayEvents = Scheduler.loadEvents(this, y, m, d)
         if (todayEvents.isEmpty()) {
             val emptyView = label("오늘 등록된 일정이 없어요. 눌러서 바로 추가해 보세요.", 13f, false)
@@ -527,9 +642,35 @@ class MainActivity : Activity() {
             emptyView.setPadding(0, dp(6), 0, 0)
             c.addView(emptyView)
         } else {
+            val total = todayEvents.size
+            val doneCount = todayEvents.count { isDone(it) }
+
+            val progressLabel = label(
+                if (doneCount == total) "🎉 오늘 일정을 모두 끝냈어요! ($doneCount/$total)"
+                else "✅ 진행 $doneCount/$total",
+                12.5f,
+                true
+            )
+            progressLabel.setTextColor(Color.parseColor("#4F6487"))
+            progressLabel.setPadding(0, dp(8), 0, dp(4))
+            c.addView(progressLabel)
+
+            val bar = LinearLayout(this)
+            bar.orientation = LinearLayout.HORIZONTAL
+            bar.background = round("#E3E9F2", 4)
+            val fill = View(this)
+            fill.background = round("#6A8FD8", 4)
+            bar.addView(fill, LinearLayout.LayoutParams(0, dp(8), doneCount.toFloat()))
+            bar.addView(View(this), LinearLayout.LayoutParams(0, dp(8), (total - doneCount).toFloat()))
+            c.addView(bar, LinearLayout.LayoutParams(-1, dp(8)))
+
             todayEvents.take(3).forEach { ev ->
-                val done = ev.startsWith("[완료] ")
-                val itemView = label(if (done) "✓ ${ev.removePrefix("[완료] ")}" else "• $ev", 13.5f, !done)
+                val done = isDone(ev)
+                val itemView = label(
+                    if (done) "✓ ${eventText(ev)}" else "• ${eventText(ev)}",
+                    13.5f,
+                    !done
+                )
                 itemView.setTextColor(Color.parseColor(if (done) "#9AA6B8" else "#26364A"))
                 itemView.setPadding(0, dp(5), 0, 0)
                 c.addView(itemView)
@@ -544,6 +685,48 @@ class MainActivity : Activity() {
 
         c.setOnClickListener {
             openNestedDay(y, m, d, null)
+        }
+        return c
+    }
+
+    private fun upcomingCard(): View {
+        val now = Calendar.getInstance()
+        val y = now.get(Calendar.YEAR)
+        val m = now.get(Calendar.MONTH) + 1
+        val d = now.get(Calendar.DAY_OF_MONTH)
+
+        val c = card()
+        val h = label("🗓 앞으로 7일", 15f, true)
+        h.setTextColor(Color.parseColor("#1F3A68"))
+        c.addView(h)
+
+        var any = false
+        for (i in 1..7) {
+            val t = shiftDay(y, m, d, i)
+            val ev = Scheduler.loadEvents(this, t.first, t.second, t.third)
+                .filter { !isDone(it) }
+            if (ev.isEmpty()) continue
+            any = true
+
+            val extra = if (ev.size > 1) " 외 ${ev.size - 1}건" else ""
+            val line = label(
+                "${t.second}/${t.third}(${weekdayKo(t.first, t.second, t.third)})  ${eventText(ev[0])}$extra",
+                13.5f,
+                false
+            )
+            line.setTextColor(Color.parseColor("#26364A"))
+            line.setPadding(0, dp(8), 0, 0)
+            line.setOnClickListener {
+                openNestedDay(t.first, t.second, t.third, null)
+            }
+            c.addView(line)
+        }
+
+        if (!any) {
+            val empty = label("앞으로 7일 동안 예정된 일정이 없어요", 13f, false)
+            empty.setTextColor(Color.parseColor("#6B7A90"))
+            empty.setPadding(0, dp(6), 0, 0)
+            c.addView(empty)
         }
         return c
     }
@@ -772,7 +955,7 @@ class MainActivity : Activity() {
         box.addView(metaView)
 
         val evTitle = label(
-            if (events.isEmpty()) "🗓 등록된 일정이 없어요" else "🗓 일정 ${events.size}건 (탭해서 완료/삭제)",
+            if (events.isEmpty()) "🗓 등록된 일정이 없어요" else "🗓 일정 ${events.size}건 (탭해서 완료/미루기/삭제)",
             12.5f,
             true
         )
@@ -787,9 +970,12 @@ class MainActivity : Activity() {
             evListBox.setPadding(dp(10), dp(8), dp(10), dp(8))
 
             events.forEachIndexed { idx, raw ->
-                val done = raw.startsWith("[완료] ")
-                val clean = if (done) raw.removePrefix("[완료] ") else raw
-                val rowTv = label(if (done) "✓ $clean" else "• $clean", 13f, !done)
+                val done = isDone(raw)
+                val rowTv = label(
+                    if (done) "✓ ${eventText(raw)}" else "• ${eventText(raw)}",
+                    13f,
+                    !done
+                )
                 rowTv.setTextColor(Color.parseColor(if (done) "#9AA6B8" else "#26364A"))
                 rowTv.setPadding(dp(4), dp(6), dp(4), dp(6))
                 rowTv.setOnClickListener {
@@ -1157,6 +1343,7 @@ class MainActivity : Activity() {
         root.addView(cal, lp)
 
         addCard(root, todayFocusCard(), 12)
+        addCard(root, upcomingCard(), 12)
         addCard(root, summaryCard(), 12)
         addCard(root, fortuneCard(), 12)
         addCard(root, briefCard(), 20)
