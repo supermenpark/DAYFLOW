@@ -1,4 +1,3 @@
-
 package com.dayflow.app
 
 import android.app.Activity
@@ -435,6 +434,8 @@ class DayActivity : Activity() {
                 "메모 저장됨",
                 Toast.LENGTH_SHORT
             ).show()
+            // 저장하면 이전 화면(메모 목록)으로 돌아감
+            finish()
         }
         mc.addView(save)
         addCard(root, mc)
