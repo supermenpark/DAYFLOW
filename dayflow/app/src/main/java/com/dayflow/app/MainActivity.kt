@@ -1,2762 +1,1333 @@
-package com.supermenpark.dayflowdiary
+package com.dayflow.app
 
-import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.KeyguardManager
-import android.app.DatePickerDialog
-import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.location.Geocoder
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
+import android.graphics.drawable.LayerDrawable
+import android.icu.util.ChineseCalendar
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.CancellationSignal
-import android.os.Environment
-import android.os.Looper
-import android.provider.DocumentsContract
-import android.provider.MediaStore
-import android.text.Editable
-import android.text.TextWatcher
+import android.speech.RecognizerIntent
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
-import android.widget.*
-import androidx.exifinterface.media.ExifInterface
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.text.SimpleDateFormat
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.NumberPicker
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
-import kotlin.random.Random
+import java.util.GregorianCalendar
 
 class MainActivity : Activity() {
 
-    private val prefs by lazy {
-        getSharedPreferences("my_diary", MODE_PRIVATE)
+    companion object {
+        private const val REQ_PICK_BANNER = 1001
+        private const val REQ_VOICE = 1002
+        private const val REQ_RINGTONE = 1003
+        private const val REQ_NOTIFICATION = 1004
     }
 
-    private val entries = mutableListOf<DiaryEntry>()
-    private val photoUris = mutableListOf<String>()
-    private val selectedPhotoUris = mutableSetOf<String>()
+    private var year = 0
+    private var month = 0
+    private lateinit var monthTitle: TextView
+    private lateinit var todayBtn: TextView
+    private lateinit var gridBox: LinearLayout
+    private lateinit var pages: FrameLayout
+    private var ready = false
+    private var cur = 0
+    private var ringDialog: AlertDialog? = null
 
-    private val PHOTO_PICK_REQUEST = 410
-    private val BACKUP_CREATE_REQUEST = 610
-    private val BACKUP_RESTORE_REQUEST = 611
-    private val REINSTALL_RECOVER_REQUEST = 612
-    private val LOCATION_PERMISSION_REQUEST = 720
-    private val AUTH_REQUEST = 800
+    // 날짜 선택 -> 메모/음악/MY -> 세부 메뉴 상태
+    private var nestedDay: Triple<Int, Int, Int>? = null
+    private var nestedSection: String? = null // null: 날짜, "memo": 메모, "music": 음악, "my": MY
+    private var nestedSubAction: String? = null
 
-    // true: 잠금 사용 / false: 잠금 없이 바로 열림(문제 확인용)
-    private val REQUIRE_LOCK = true
+    private fun dp(v: Int): Int {
+        return (v * resources.displayMetrics.density).toInt()
+    }
 
-    private lateinit var root: FrameLayout
-    private lateinit var drawerPanel: LinearLayout
-    private lateinit var scrim: View
-    private lateinit var menuHandle: TextView
-    private lateinit var content: LinearLayout
-    private lateinit var titleInput: EditText
-    private lateinit var bodyInput: EditText
-    private lateinit var dateText: TextView
-    private lateinit var diaryWeatherText: TextView
+    private fun heavyTypeface(bold: Boolean): Typeface {
+        return if (bold) {
+            if (Build.VERSION.SDK_INT >= 28) {
+                Typeface.create(Typeface.SANS_SERIF, 800, false)
+            } else {
+                Typeface.create("sans-serif-black", Typeface.BOLD)
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= 28) {
+                Typeface.create(Typeface.SANS_SERIF, 600, false)
+            } else {
+                Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
+        }
+    }
 
-    private var weatherLocationListener: LocationListener? = null
+    private fun label(s: String, size: Float, bold: Boolean): TextView {
+        val t = TextView(this)
+        t.text = s
+        t.textSize = size
+        t.typeface = heavyTypeface(bold)
+        return t
+    }
 
-    private var selectedId: Long? = null
-    private var selectedMood: String = "차분함"
-    private var searchQuery: String = ""
-    private var currentMode = 0
-    private var drawerOpen = false
-    private var touchStartX = 0f
-    private var touchStartY = 0f
-    private var isAuthenticated = false
-    private var needsReinstallRecoveryPrompt = false
+    private fun cellText(s: String, size: Float, color: String, bold: Boolean): TextView {
+        val t = label(s, size, bold)
+        t.gravity = Gravity.CENTER
+        t.setTextColor(Color.parseColor(color))
+        return t
+    }
 
-    private val moodOptions = listOf("차분함", "좋음", "설렘", "피곤함", "감사")
+    private fun wrap(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    }
 
-    private val paper = Color.rgb(255, 253, 246)
-    private val pageBackground = Color.rgb(244, 240, 229)
-    private val ink = Color.rgb(65, 61, 53)
-    private val accent = Color.rgb(105, 101, 72)
-    private val drawerColor = Color.rgb(62, 59, 47)
-    private val drawerWidth = 270
+    private fun round(color: String, r: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(Color.parseColor(color))
+        g.cornerRadius = dp(r).toFloat()
+        return g
+    }
 
-    data class DiaryEntry(
-        val id: Long,
-        val date: String,
-        val title: String,
-        val body: String,
-        val mood: String = "차분함"
-    )
+    private fun softGradient(radiusDp: Int, top: String, bottom: String, edge: String? = null): GradientDrawable {
+        val g = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
+        )
+        g.cornerRadius = dp(radiusDp).toFloat()
+        if (edge != null) g.setStroke(dp(1), Color.parseColor(edge))
+        return g
+    }
+
+    private fun engraved(tint: Int, radiusDp: Int = 14): Drawable {
+        val top: String
+        val bottom: String
+        val edge: String
+        when (tint) {
+            0 -> { top = "#D3E2F8"; bottom = "#EAF2FD"; edge = "#B7CBEA" }
+            1 -> { top = "#D8E6F7"; bottom = "#EEF5FC"; edge = "#BCD0E8" }
+            2 -> { top = "#DCE3F3"; bottom = "#F0F3FB"; edge = "#C2CBE3" }
+            3 -> { top = "#D5E4EE"; bottom = "#ECF4F8"; edge = "#B9CCDA" }
+            else -> { top = "#DDE3EC"; bottom = "#F2F5F9"; edge = "#C5CED9" }
+        }
+        val r = dp(radiusDp).toFloat()
+
+        val highlight = GradientDrawable()
+        highlight.setColor(Color.WHITE)
+        highlight.cornerRadius = r
+
+        val body = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
+        )
+        body.cornerRadius = r
+        body.setStroke(dp(1), Color.parseColor(edge))
+
+        val innerShadow = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.argb(38, 70, 100, 150), Color.TRANSPARENT)
+        )
+        innerShadow.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+
+        val layers = LayerDrawable(arrayOf<Drawable>(highlight, body, innerShadow))
+        layers.setLayerInset(0, 0, dp(1), 0, 0)
+        layers.setLayerInset(1, 0, 0, 0, dp(1))
+        layers.setLayerInset(2, dp(1), dp(1), dp(1), 0)
+        layers.setLayerHeight(2, dp(7))
+        layers.setLayerGravity(2, Gravity.TOP)
+        return layers
+    }
+
+    private fun styleButton(v: TextView, tint: Int, radiusDp: Int = 14) {
+        v.background = engraved(tint, radiusDp)
+        v.setTextColor(Color.parseColor("#1F3A68"))
+        v.setShadowLayer(1f, 0f, 1f, Color.WHITE)
+        v.isAllCaps = false
+        v.elevation = 0f
+        v.stateListAnimator = null
+    }
+
+    private fun lunarText(y: Int, m: Int, d: Int): String {
+        return try {
+            val greg = GregorianCalendar(y, m - 1, d)
+            val cc = ChineseCalendar()
+            cc.timeInMillis = greg.timeInMillis
+            val lMonth = cc.get(ChineseCalendar.MONTH) + 1
+            val lDay = cc.get(ChineseCalendar.DAY_OF_MONTH)
+            val isLeap = cc.get(ChineseCalendar.IS_LEAP_MONTH) == 1
+            val prefix = if (isLeap) "윤" else ""
+            "음력 ${prefix}${lMonth}월 ${lDay}일"
+        } catch (_: Exception) {
+            "음력 정보 없음"
+        }
+    }
+
+    private fun resetToday() {
+        val n = Calendar.getInstance()
+        year = n.get(Calendar.YEAR)
+        month = n.get(Calendar.MONTH) + 1
+    }
+
+    private fun goToday() {
+        resetToday()
+        drawMonth()
+    }
+
+    private fun daysInMonthOf(y: Int, m: Int): Int {
+        val c = Calendar.getInstance()
+        c.set(Calendar.YEAR, y)
+        c.set(Calendar.MONTH, m - 1)
+        c.set(Calendar.DAY_OF_MONTH, 1)
+        return c.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
+    private fun showScrollDateDialog(
+        title: String,
+        initYear: Int,
+        initMonth: Int,
+        initDay: Int,
+        onPicked: (yy: Int, mm: Int, dd: Int) -> Unit
+    ) {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(dp(12), dp(12), dp(12), dp(4))
+
+        val yearPicker = NumberPicker(this)
+        yearPicker.minValue = 1920
+        yearPicker.maxValue = 2100
+        yearPicker.value = initYear
+        yearPicker.wrapSelectorWheel = false
+
+        val monthPicker = NumberPicker(this)
+        monthPicker.minValue = 1
+        monthPicker.maxValue = 12
+        monthPicker.value = initMonth
+        monthPicker.wrapSelectorWheel = true
+
+        val dayPicker = NumberPicker(this)
+        dayPicker.minValue = 1
+        dayPicker.maxValue = daysInMonthOf(initYear, initMonth)
+        dayPicker.value = initDay.coerceIn(1, daysInMonthOf(initYear, initMonth))
+        dayPicker.wrapSelectorWheel = true
+
+        val syncDays = {
+            val maxD = daysInMonthOf(yearPicker.value, monthPicker.value)
+            dayPicker.maxValue = maxD
+            if (dayPicker.value > maxD) {
+                dayPicker.value = maxD
+            }
+        }
+        yearPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
+        monthPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
+
+        val yl = label("년", 15f, true)
+        yl.setTextColor(Color.parseColor("#222222"))
+        yl.setPadding(dp(2), 0, dp(8), 0)
+        val ml = label("월", 15f, true)
+        ml.setTextColor(Color.parseColor("#222222"))
+        ml.setPadding(dp(2), 0, dp(8), 0)
+        val dl = label("일", 15f, true)
+        dl.setTextColor(Color.parseColor("#222222"))
+        dl.setPadding(dp(2), 0, 0, 0)
+
+        row.addView(yearPicker)
+        row.addView(yl)
+        row.addView(monthPicker)
+        row.addView(ml)
+        row.addView(dayPicker)
+        row.addView(dl)
+
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(row)
+            .setPositiveButton("확인") { _, _ ->
+                onPicked(yearPicker.value, monthPicker.value, dayPicker.value)
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun pickYearMonth() {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(dp(16), dp(12), dp(16), dp(4))
+
+        val yearPicker = NumberPicker(this)
+        yearPicker.minValue = 1970
+        yearPicker.maxValue = 2100
+        yearPicker.value = year
+        yearPicker.wrapSelectorWheel = false
+
+        val monthPicker = NumberPicker(this)
+        monthPicker.minValue = 1
+        monthPicker.maxValue = 12
+        monthPicker.value = month
+        monthPicker.wrapSelectorWheel = true
+
+        val yl = label("년", 16f, true)
+        yl.setTextColor(Color.parseColor("#222222"))
+        yl.setPadding(dp(4), 0, dp(16), 0)
+        val ml = label("월", 16f, true)
+        ml.setTextColor(Color.parseColor("#222222"))
+        ml.setPadding(dp(4), 0, 0, 0)
+
+        row.addView(yearPicker)
+        row.addView(yl)
+        row.addView(monthPicker)
+        row.addView(ml)
+
+        AlertDialog.Builder(this)
+            .setTitle("연·월 선택")
+            .setView(row)
+            .setPositiveButton("이동") { _, _ ->
+                year = yearPicker.value
+                month = monthPicker.value
+                drawMonth()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun quickAddEventForDay(y: Int, m: Int, d: Int) {
+        val input = EditText(this)
+        input.hint = "${m}월 ${d}일 할 일 또는 메모 입력"
+        val container = FrameLayout(this)
+        container.setPadding(dp(20), dp(8), dp(20), 0)
+        container.addView(input, FrameLayout.LayoutParams(-1, -2))
+
+        AlertDialog.Builder(this)
+            .setTitle("${y}년 ${m}월 ${d}일 빠른 추가")
+            .setView(container)
+            .setPositiveButton("저장") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isNotEmpty()) {
+                    val current = Scheduler.loadEvents(this, y, m, d).toMutableList()
+                    current.add(text)
+                    Scheduler.saveEvents(this, y, m, d, current)
+                    WidgetProvider.refresh(this)
+                    Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
+                    show(0)
+                } else {
+                    Toast.makeText(this, "내용을 입력해 주세요", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
+        val isDone = rawText.startsWith("[완료] ")
+        val cleanText = if (isDone) rawText.removePrefix("[완료] ") else rawText
+        val toggleLabel = if (isDone) "미완료로 되돌리기" else "완료 표시하기"
+
+        AlertDialog.Builder(this)
+            .setTitle(cleanText)
+            .setItems(arrayOf(toggleLabel, "삭제하기")) { _, which ->
+                val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
+                if (index !in list.indices) return@setItems
+                if (which == 0) {
+                    list[index] = if (isDone) cleanText else "[완료] $cleanText"
+                    Scheduler.saveEvents(this, y, m, d, list)
+                    Toast.makeText(this, if (isDone) "완료 해제했어요" else "완료 처리했어요", Toast.LENGTH_SHORT).show()
+                } else if (which == 1) {
+                    list.removeAt(index)
+                    Scheduler.saveEvents(this, y, m, d, list)
+                    Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
+                }
+                WidgetProvider.refresh(this)
+                show(0)
+            }
+            .setNegativeButton("닫기", null)
+            .show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
+            val u: Uri? = data.data
+            if (u != null && BgImage.save(this, u)) {
+                recreate()
+            } else {
+                Toast.makeText(this, "사진을 불러오지 못했어요", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null) {
+            val r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            if (r != null && r.isNotEmpty()) {
+                val said = r[0]
+                Toast.makeText(this, Voice.add(this, said), Toast.LENGTH_LONG).show()
+                val alarmMsg = VoiceAlarm.schedule(this, said)
+                if (alarmMsg != null) {
+                    Toast.makeText(this, alarmMsg, Toast.LENGTH_LONG).show()
+                }
+                WidgetProvider.refresh(this)
+                show(cur)
+            }
+        }
+        if (requestCode == REQ_RINGTONE && resultCode == RESULT_OK && data != null) {
+            val u: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+                data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            AlarmRinger.setUri(this, u)
+            show(cur)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFICATION) {
+            return
+        }
+        LocalMusic.onResult(requestCode, grantResults)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (AlarmRinger.ringing) showRingingDialog()
+        if (ready) {
+            if (cur == 0) {
+                show(0)
+            }
+            WidgetProvider.refresh(this)
+            Weather.refresh(this) {
+                runOnUiThread {
+                    if (cur == 0 && !isFinishing) show(0)
+                }
+            }
+        }
+    }
+
+    private fun showRingingDialog() {
+        if (ringDialog?.isShowing == true) return
+        ringDialog = AlertDialog.Builder(this)
+            .setTitle("⏰ 알람이 울리고 있어요")
+            .setCancelable(false)
+            .setPositiveButton("끄기") { _, _ -> AlarmRinger.stopAll(this) }
+            .setNeutralButton("5분 뒤 다시") { _, _ ->
+                AlarmScheduler.snooze(this, "알람", 5)
+                AlarmRinger.stopAll(this)
+            }
+            .show()
+    }
+
+    private fun startVoice() {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "예: 1분 후 약속 알람 울려줘")
+        try {
+            startActivityForResult(i, REQ_VOICE)
+        } catch (_: Exception) {
+            Toast.makeText(this, "이 폰에서 음성 인식을 쓸 수 없어요", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun pickRingtone() {
+        val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "알람음 선택")
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmRinger.uri(this))
+        startActivityForResult(i, REQ_RINGTONE)
+    }
+
+    private fun banner(): View {
+        val box = FrameLayout(this)
+        val bgd = BgImage.drawable(this)
+        if (bgd != null) {
+            val iv = ImageView(this)
+            iv.scaleType = ImageView.ScaleType.CENTER_CROP
+            iv.setImageDrawable(bgd)
+            box.addView(iv, FrameLayout.LayoutParams(-1, -1))
+        } else {
+            DailyBanner.attach(box)
+        }
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(40), dp(20), 0)
+        val t1 = label("DAYFLOW", 28f, true)
+        t1.setTextColor(Color.WHITE)
+        t1.setShadowLayer(6f, 0f, 2f, Color.parseColor("#66000000"))
+        val t2 = label("오늘도, 더 나은 하루를 위해", 14f, false)
+        t2.setTextColor(Color.WHITE)
+        t2.setShadowLayer(6f, 0f, 2f, Color.parseColor("#66000000"))
+        col.addView(t1)
+        col.addView(t2)
+        box.addView(col, FrameLayout.LayoutParams(-1, -2))
+        return box
+    }
+
+    private fun card(): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        c.background = round("#FFFFFF", 18)
+        c.elevation = dp(4).toFloat()
+        c.setPadding(dp(16), dp(14), dp(16), dp(14))
+        return c
+    }
+
+    private fun addCard(root: LinearLayout, v: View, bottom: Int) {
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.setMargins(dp(12), 0, dp(12), dp(bottom))
+        root.addView(v, lp)
+    }
+
+    private fun weatherIcon(text: String): String {
+        return when {
+            text.contains("눈") -> "❄️"
+            text.contains("비") || text.contains("소나기") -> "🌧️"
+            text.contains("안개") -> "🌫️"
+            text.contains("흐림") -> "☁️"
+            text.contains("구름") -> "⛅"
+            else -> "☀️"
+        }
+    }
+
+    private fun todayFocusCard(): View {
+        val now = Calendar.getInstance()
+        val y = now.get(Calendar.YEAR)
+        val m = now.get(Calendar.MONTH) + 1
+        val d = now.get(Calendar.DAY_OF_MONTH)
+
+        val c = card()
+        val h = label("📌 오늘 일정 & D-day", 15f, true)
+        h.setTextColor(Color.parseColor("#1F3A68"))
+        c.addView(h)
+
+        val ddayText = Extra.ddayNext(this) ?: Extra.ddayGet(this, y, m, d)
+        if (ddayText != null) {
+            val pinView = label("D-day · $ddayText", 13f, true)
+            pinView.setTextColor(Color.parseColor("#6A3DE8"))
+            pinView.setPadding(0, dp(6), 0, dp(2))
+            c.addView(pinView)
+        }
+
+        val todayEvents = Scheduler.loadEvents(this, y, m, d)
+        if (todayEvents.isEmpty()) {
+            val emptyView = label("오늘 등록된 일정이 없어요. 눌러서 바로 추가해 보세요.", 13f, false)
+            emptyView.setTextColor(Color.parseColor("#6B7A90"))
+            emptyView.setPadding(0, dp(6), 0, 0)
+            c.addView(emptyView)
+        } else {
+            todayEvents.take(3).forEach { ev ->
+                val done = ev.startsWith("[완료] ")
+                val itemView = label(if (done) "✓ ${ev.removePrefix("[완료] ")}" else "• $ev", 13.5f, !done)
+                itemView.setTextColor(Color.parseColor(if (done) "#9AA6B8" else "#26364A"))
+                itemView.setPadding(0, dp(5), 0, 0)
+                c.addView(itemView)
+            }
+            if (todayEvents.size > 3) {
+                val moreView = label("외 ${todayEvents.size - 3}건 더 보기", 12f, false)
+                moreView.setTextColor(Color.parseColor("#6B7A90"))
+                moreView.setPadding(0, dp(4), 0, 0)
+                c.addView(moreView)
+            }
+        }
+
+        c.setOnClickListener {
+            openNestedDay(y, m, d, null)
+        }
+        return c
+    }
+
+    private fun summaryCard(): View {
+        val now = Calendar.getInstance()
+        val y = now.get(Calendar.YEAR)
+        val m = now.get(Calendar.MONTH) + 1
+        val d = now.get(Calendar.DAY_OF_MONTH)
+        val c = card()
+        c.orientation = LinearLayout.HORIZONTAL
+        c.gravity = Gravity.CENTER_VERTICAL
+
+        val detail = Weather.detail(this, y, m, d)
+        val w = label(weatherIcon(detail) + " 오늘 날씨\n" + detail, 14f, false)
+        w.setTextColor(Color.parseColor("#333333"))
+        c.addView(w, wrap())
+
+        val f = LinearLayout(this)
+        f.orientation = LinearLayout.VERTICAL
+        f.gravity = Gravity.END
+        val a = label(if (Fortune.label.isEmpty()) "오늘의 운세(재미용)" else Fortune.label, 13f, false)
+        a.setTextColor(Color.parseColor("#666666"))
+        val b = label(Fortune.score(y, m, d, 0).toString() + "점", 24f, true)
+        b.setTextColor(Color.parseColor("#6A3DE8"))
+        f.addView(a)
+        f.addView(b)
+        c.addView(f, LinearLayout.LayoutParams(-2, -2))
+        return c
+    }
+
+    private fun fortuneCard(): View {
+        val now = Calendar.getInstance()
+        val y = now.get(Calendar.YEAR)
+        val m = now.get(Calendar.MONTH) + 1
+        val d = now.get(Calendar.DAY_OF_MONTH)
+        val c = card()
+        val h = label("🔮 오늘의 운세 한마디 (재미용)", 15f, true)
+        h.setTextColor(Color.parseColor("#26364A"))
+        c.addView(h)
+        val b = label(Fortune.today(y, m, d), 14f, false)
+        b.setTextColor(Color.parseColor("#333333"))
+        b.setLineSpacing(0f, 1.25f)
+        b.setPadding(0, dp(6), 0, 0)
+        c.addView(b)
+        if (Fortune.label.isEmpty()) {
+            val t = label("날짜 → MY 메뉴에서 생일을 넣으면 띠·별자리 운세로 바뀌어요", 12f, false)
+            t.setTextColor(Color.parseColor("#8895A7"))
+            t.setPadding(0, dp(6), 0, 0)
+            c.addView(t)
+        }
+        return c
+    }
+
+    private fun briefCard(): View {
+        val c = card()
+        val h = label("📋 오늘의 브리핑", 15f, true)
+        h.setTextColor(Color.parseColor("#26364A"))
+        c.addView(h)
+        var text = Extra.brief(this)
+        val tl = Terms.line()
+        if (tl != null) text = text + "\n" + tl
+        val b = label(text, 14f, false)
+        b.setTextColor(Color.parseColor("#333333"))
+        b.setLineSpacing(0f, 1.2f)
+        b.setPadding(0, dp(6), 0, 0)
+        c.addView(b)
+        return c
+    }
+
+    private fun openNestedDay(y: Int, m: Int, d: Int, section: String? = null, subAction: String? = null) {
+        nestedDay = Triple(y, m, d)
+        nestedSection = section
+        nestedSubAction = subAction
+        show(0)
+    }
+
+    private fun closeNestedDay() {
+        nestedDay = null
+        nestedSection = null
+        nestedSubAction = null
+        show(0)
+    }
+
+    private fun nestedActionButton(title: String, subtitle: String, tint: Int, onClick: () -> Unit): LinearLayout {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.background = engraved(tint, 14)
+        box.setPadding(dp(14), dp(12), dp(14), dp(12))
+        box.elevation = 0f
+        box.stateListAnimator = null
+
+        val t = label(title, 14f, true)
+        t.setTextColor(Color.parseColor("#1F3A68"))
+        box.addView(t)
+
+        if (subtitle.isNotEmpty()) {
+            val s = label(subtitle, 11.5f, false)
+            s.setTextColor(Color.parseColor("#4F6487"))
+            s.setPadding(0, dp(3), 0, 0)
+            box.addView(s)
+        }
+        box.setOnClickListener { onClick() }
+        return box
+    }
+
+    private fun buildNestedFrame(y: Int, m: Int, d: Int): View {
+        val sv = ScrollView(this)
+        sv.setBackgroundColor(Color.TRANSPARENT)
+
+        val outerCard = LinearLayout(this)
+        outerCard.orientation = LinearLayout.VERTICAL
+        outerCard.background = softGradient(22, "#FFFFFF", "#EEF2F8", "#CBD6E6")
+        outerCard.elevation = dp(6).toFloat()
+        outerCard.setPadding(dp(14), dp(14), dp(14), dp(20))
+
+        val olp = LinearLayout.LayoutParams(-1, -2)
+        olp.setMargins(dp(10), dp(24), dp(10), dp(24))
+        sv.addView(outerCard, olp)
+
+        val topBar = LinearLayout(this)
+        topBar.orientation = LinearLayout.HORIZONTAL
+        topBar.gravity = Gravity.CENTER_VERTICAL
+
+        val backBtn = label(
+            when {
+                nestedSubAction != null -> "‹ 메뉴로"
+                nestedSection != null -> "‹ ${m}/${d}"
+                else -> "‹ 달력"
+            },
+            13f,
+            true
+        )
+        styleButton(backBtn, 0, 12)
+        backBtn.setPadding(dp(12), dp(6), dp(12), dp(6))
+        backBtn.setOnClickListener {
+            when {
+                nestedSubAction != null -> {
+                    nestedSubAction = null
+                    show(0)
+                }
+                nestedSection != null -> {
+                    nestedSection = null
+                    show(0)
+                }
+                else -> closeNestedDay()
+            }
+        }
+        topBar.addView(backBtn)
+
+        val titleText = when (nestedSection) {
+            "memo" -> "${y}년 ${m}월 ${d}일 · 메모"
+            "music" -> "${y}년 ${m}월 ${d}일 · 음악"
+            "my" -> "${y}년 ${m}월 ${d}일 · MY"
+            else -> "${y}년 ${m}월 ${d}일"
+        }
+        val header = label(titleText, 16f, true)
+        header.setTextColor(Color.parseColor("#1F3A68"))
+        header.setPadding(dp(10), 0, dp(8), 0)
+        topBar.addView(header, wrap())
+
+        val closeBtn = label("✕", 14f, true)
+        styleButton(closeBtn, 1, 12)
+        closeBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
+        closeBtn.setOnClickListener { closeNestedDay() }
+        topBar.addView(closeBtn)
+
+        outerCard.addView(topBar)
+
+        val sectionKo = when (nestedSection) {
+            "memo" -> "메모"
+            "music" -> "음악"
+            "my" -> "MY"
+            else -> null
+        }
+        val subKo = when (nestedSubAction) {
+            "memo_view" -> "메모장"
+            "player" -> "음악 플레이어"
+            else -> nestedSubAction
+        }
+        val pathStr = when {
+            sectionKo == null -> "달력 > ${m}/${d}"
+            subKo == null -> "달력 > ${m}/${d} > $sectionKo"
+            else -> "달력 > ${m}/${d} > $sectionKo > $subKo"
+        }
+        val pathLabel = label(pathStr, 11.5f, false)
+        pathLabel.setTextColor(Color.parseColor("#6B7A90"))
+        pathLabel.setPadding(dp(2), dp(8), 0, dp(10))
+        outerCard.addView(pathLabel)
+
+        val innerFrame = LinearLayout(this)
+        innerFrame.orientation = LinearLayout.VERTICAL
+        innerFrame.background = round("#FFFFFF", 18)
+        innerFrame.elevation = dp(3).toFloat()
+        innerFrame.setPadding(dp(14), dp(14), dp(14), dp(14))
+        outerCard.addView(innerFrame, LinearLayout.LayoutParams(-1, -2))
+
+        when (nestedSection) {
+            null -> buildDayHubContent(innerFrame, y, m, d)
+            "memo" -> buildMemoFrameContent(innerFrame, y, m, d)
+            "music" -> buildMusicFrameContent(innerFrame)
+            "my" -> buildMyFrameContent(innerFrame)
+        }
+
+        return sv
+    }
+
+    private fun buildDayHubContent(box: LinearLayout, y: Int, m: Int, d: Int) {
+        val holiday = CalData.holidayOf(y, m, d)
+        val dday = Extra.ddayGet(this, y, m, d)
+        val events = Scheduler.loadEvents(this, y, m, d)
+        val wText = Weather.detail(this, y, m, d)
+        val fScore = Fortune.score(y, m, d, 0)
+        val lText = lunarText(y, m, d)
+
+        val meta = StringBuilder()
+        meta.append("🌙 $lText")
+        meta.append("\n${weatherIcon(wText)} $wText · 운세 ${fScore}점")
+        if (holiday != null) meta.append("\n🎉 공휴일: $holiday")
+        if (dday != null) meta.append("\n📌 D-day: $dday")
+
+        val metaView = label(meta.toString(), 13.5f, false)
+        metaView.setTextColor(Color.parseColor("#26364A"))
+        metaView.setLineSpacing(0f, 1.25f)
+        metaView.setPadding(0, 0, 0, dp(10))
+        box.addView(metaView)
+
+        val evTitle = label(
+            if (events.isEmpty()) "🗓 등록된 일정이 없어요" else "🗓 일정 ${events.size}건 (탭해서 완료/삭제)",
+            12.5f,
+            true
+        )
+        evTitle.setTextColor(Color.parseColor("#1F3A68"))
+        evTitle.setPadding(0, 0, 0, dp(6))
+        box.addView(evTitle)
+
+        if (events.isNotEmpty()) {
+            val evListBox = LinearLayout(this)
+            evListBox.orientation = LinearLayout.VERTICAL
+            evListBox.background = round("#F5F8FC", 12)
+            evListBox.setPadding(dp(10), dp(8), dp(10), dp(8))
+
+            events.forEachIndexed { idx, raw ->
+                val done = raw.startsWith("[완료] ")
+                val clean = if (done) raw.removePrefix("[완료] ") else raw
+                val rowTv = label(if (done) "✓ $clean" else "• $clean", 13f, !done)
+                rowTv.setTextColor(Color.parseColor(if (done) "#9AA6B8" else "#26364A"))
+                rowTv.setPadding(dp(4), dp(6), dp(4), dp(6))
+                rowTv.setOnClickListener {
+                    handleEventTap(y, m, d, idx, raw)
+                }
+                evListBox.addView(rowTv, LinearLayout.LayoutParams(-1, -2))
+            }
+            val evBoxLp = LinearLayout.LayoutParams(-1, -2)
+            evBoxLp.bottomMargin = dp(10)
+            box.addView(evListBox, evBoxLp)
+        }
+
+        val quickAddBtn = nestedActionButton(
+            "＋ 이 날짜에 바로 추가",
+            "메모·일정을 한 줄로 빠르게 기록",
+            3
+        ) {
+            quickAddEventForDay(y, m, d)
+        }
+        box.addView(quickAddBtn, LinearLayout.LayoutParams(-1, -2))
+
+        val guide = label("메뉴를 선택하세요", 12.5f, true)
+        guide.setTextColor(Color.parseColor("#6B7A90"))
+        guide.setPadding(0, dp(12), 0, dp(8))
+        box.addView(guide)
+
+        val memoBtn = nestedActionButton(
+            "📝 메모",
+            "날짜 상세 · 메모장 · 음성 메모 메뉴",
+            0
+        ) {
+            openNestedDay(y, m, d, "memo", null)
+        }
+        box.addView(memoBtn, LinearLayout.LayoutParams(-1, -2))
+
+        val musicBtn = nestedActionButton(
+            "🎵 음악",
+            "플레이어 · 음악 메뉴",
+            1
+        ) {
+            openNestedDay(y, m, d, "music", null)
+        }
+        val mlp = LinearLayout.LayoutParams(-1, -2)
+        mlp.topMargin = dp(10)
+        box.addView(musicBtn, mlp)
+
+        val myBtn = nestedActionButton(
+            "👤 MY",
+            "알림 · 생일/날씨 · D-day · 백업/배너 메뉴",
+            2
+        ) {
+            openNestedDay(y, m, d, "my", null)
+        }
+        val mylp = LinearLayout.LayoutParams(-1, -2)
+        mylp.topMargin = dp(10)
+        box.addView(myBtn, mylp)
+    }
+
+    private fun buildMemoFrameContent(box: LinearLayout, y: Int, m: Int, d: Int) {
+        val isSubActive = nestedSubAction == "memo_view"
+
+        if (!isSubActive) {
+            val h = label("메모 메뉴", 14f, true)
+            h.setTextColor(Color.parseColor("#1F3A68"))
+            h.setPadding(0, 0, 0, dp(10))
+            box.addView(h)
+
+            val b2 = nestedActionButton("📝 메모장", "메모 작성 및 목록 보기", 1) {
+                nestedSubAction = "memo_view"
+                show(0)
+            }
+            box.addView(b2, LinearLayout.LayoutParams(-1, -2))
+
+            val b1 = nestedActionButton("📌 이 날짜 상세 보기 (DayActivity)", "${y}년 ${m}월 ${d}일 일정과 기록 열기", 0) {
+                val i = Intent(this, DayActivity::class.java)
+                i.putExtra("y", y)
+                i.putExtra("m", m)
+                i.putExtra("d", d)
+                startActivity(i)
+            }
+            val lp1 = LinearLayout.LayoutParams(-1, -2)
+            lp1.topMargin = dp(8)
+            box.addView(b1, lp1)
+
+            val b4 = nestedActionButton("🎤 말로 일정/메모 추가", "음성으로 일정 및 알람 등록", 3) {
+                startVoice()
+            }
+            val lp4 = LinearLayout.LayoutParams(-1, -2)
+            lp4.topMargin = dp(8)
+            box.addView(b4, lp4)
+        } else {
+            val switchBar = LinearLayout(this)
+            switchBar.orientation = LinearLayout.HORIZONTAL
+            switchBar.gravity = Gravity.CENTER_VERTICAL
+            switchBar.setPadding(0, 0, 0, dp(8))
+
+            val infoTv = label("📝 메모장", 14f, true)
+            infoTv.setTextColor(Color.parseColor("#1F3A68"))
+            switchBar.addView(infoTv, wrap())
+
+            val toggleBtn = label("메모 메뉴", 12f, true)
+            styleButton(toggleBtn, 1, 12)
+            toggleBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
+            toggleBtn.setOnClickListener {
+                nestedSubAction = null
+                show(0)
+            }
+            switchBar.addView(toggleBtn)
+            box.addView(switchBar)
+
+            val subContainer = LinearLayout(this)
+            subContainer.orientation = LinearLayout.VERTICAL
+            subContainer.setPadding(0, dp(6), 0, dp(8))
+            val memoView = MemoView.build(this)
+            memoView.minimumHeight = dp(480)
+            subContainer.addView(memoView, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+            box.addView(subContainer)
+        }
+    }
+
+    private fun buildMusicFrameContent(box: LinearLayout) {
+        val h = label("음악 메뉴", 14f, true)
+        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setPadding(0, 0, 0, dp(10))
+        box.addView(h)
+
+        val b1 = nestedActionButton("🎵 음악 플레이어", "재생 목록 및 음악 제어", 1) {
+            nestedSubAction = if (nestedSubAction == "player") null else "player"
+            show(0)
+        }
+        box.addView(b1, LinearLayout.LayoutParams(-1, -2))
+
+        if (nestedSubAction == "player") {
+            val subContainer = LinearLayout(this)
+            subContainer.orientation = LinearLayout.VERTICAL
+            subContainer.setPadding(0, dp(14), 0, 0)
+            val musicView = MusicView.build(this)
+            musicView.minimumHeight = dp(380)
+            subContainer.addView(musicView, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+            box.addView(subContainer)
+        }
+    }
+
+    private fun buildMyFrameContent(box: LinearLayout) {
+        val h = label("MY 메뉴", 14f, true)
+        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setPadding(0, 0, 0, dp(10))
+        box.addView(h)
+
+        val menus = arrayOf(
+            Pair("🔔 알림 · 알람음 · 진동", "alarm"),
+            Pair("🎂 생일 · 날씨 지역", "info"),
+            Pair("📌 D-day 관리", "dday"),
+            Pair("💾 백업 · 홈 배너", "data")
+        )
+
+        menus.forEachIndexed { idx, pair ->
+            val title = pair.first
+            val key = pair.second
+            val btn = nestedActionButton(title, if (nestedSubAction == key) "접기" else "세부 메뉴 펼치기", idx % 4) {
+                nestedSubAction = if (nestedSubAction == key) null else key
+                show(0)
+            }
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            if (idx > 0) lp.topMargin = dp(8)
+            box.addView(btn, lp)
+
+            if (nestedSubAction == key) {
+                val panel = LinearLayout(this)
+                panel.orientation = LinearLayout.VERTICAL
+                panel.background = round("#F5F8FC", 14)
+                panel.setPadding(dp(12), dp(10), dp(12), dp(10))
+                val plp = LinearLayout.LayoutParams(-1, -2)
+                plp.topMargin = dp(6)
+                panel.layoutParams = plp
+
+                when (key) {
+                    "alarm" -> {
+                        addPanelItem(panel, "🔔 알람음 선택 (${AlarmRinger.name(this)})") { pickRingtone() }
+                        addPanelItem(panel, "📳 진동: ${if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐"}") {
+                            AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
+                            show(0)
+                        }
+                        addPanelItem(panel, "⏰ 10초 뒤 알람 테스트") {
+                            AlarmScheduler.set(this, 1, System.currentTimeMillis() + 10_000L, "알람 테스트")
+                            Toast.makeText(this, "10초 뒤에 알람이 울려요", Toast.LENGTH_SHORT).show()
+                        }
+                        addPanelItem(panel, "🔕 울리는 알람 끄기") {
+                            AlarmRinger.stopAll(this)
+                            Toast.makeText(this, "알람을 껐어요", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    "info" -> {
+                        val hasBirth = Fortune.label.isNotEmpty()
+                        addPanelItem(panel, "🎂 생일 설정 (${if (hasBirth) Fortune.label else "미등록"})") { pickBirth() }
+                        if (hasBirth) {
+                            addPanelItem(panel, "✕ 생일 지우기") {
+                                Fortune.clearBirth(this)
+                                WidgetProvider.refresh(this)
+                                show(0)
+                            }
+                        }
+                        addPanelItem(panel, "📍 날씨 지역 (${Weather.names[Weather.city(this)]})") {
+                            AlertDialog.Builder(this)
+                                .setTitle("날씨 지역 선택")
+                                .setItems(Weather.names) { _, which ->
+                                    Weather.setCity(this, which)
+                                    Weather.refresh(this) {
+                                        runOnUiThread { if (cur == 0 && !isFinishing) show(0) }
+                                    }
+                                    show(0)
+                                }
+                                .show()
+                        }
+                    }
+                    "dday" -> {
+                        val nx = Extra.ddayNext(this)
+                        addPanelItem(panel, "📌 D-day 등록 (${nx ?: "없음"})") { addDday() }
+                        addPanelItem(panel, "🗑 D-day 모두 지우기") { clearAllDdays() }
+                    }
+                    "data" -> {
+                        addPanelItem(panel, "💾 백업 내보내기") { Backup.export(this) }
+                        addPanelItem(panel, "📥 백업 불러오기") { Backup.import(this) { show(0) } }
+                        addPanelItem(panel, "🖼 홈 배너 사진 선택") {
+                            val i = Intent(Intent.ACTION_GET_CONTENT)
+                            i.type = "image/*"
+                            startActivityForResult(i, REQ_PICK_BANNER)
+                        }
+                        addPanelItem(panel, "↺ 배너 기본값 (매일 랜덤)") {
+                            BgImage.clear(this)
+                            show(0)
+                        }
+                    }
+                }
+                box.addView(panel)
+            }
+        }
+    }
+
+    private fun addPanelItem(parent: LinearLayout, text: String, onClick: () -> Unit) {
+        val tv = label(text, 13f, true)
+        tv.setTextColor(Color.parseColor("#26364A"))
+        tv.setPadding(dp(6), dp(9), dp(6), dp(9))
+        tv.setOnClickListener { onClick() }
+        parent.addView(tv, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun buildHome(): View {
+        val currentNested = nestedDay
+        if (currentNested != null) {
+            return buildNestedFrame(currentNested.first, currentNested.second, currentNested.third)
+        }
+
+        val sv = ScrollView(this)
+        sv.setBackgroundColor(Color.TRANSPARENT)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setPadding(0, 0, 0, dp(48))
+        sv.addView(root)
+
+        root.addView(banner(), LinearLayout.LayoutParams(-1, dp(170)))
+
+        val cal = LinearLayout(this)
+        cal.orientation = LinearLayout.VERTICAL
+        cal.background = softGradient(22, "#FFFFFF", "#F3F0E9", "#E6DECC")
+        cal.elevation = dp(4).toFloat()
+        cal.setPadding(dp(6), dp(10), dp(6), dp(10))
+
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        val prev = label("‹", 28f, true)
+        prev.gravity = Gravity.CENTER
+        prev.setPadding(dp(12), 0, dp(10), 0)
+        head.addView(prev)
+        monthTitle = label("", 19f, true)
+        monthTitle.gravity = Gravity.CENTER
+        monthTitle.setTextColor(Color.parseColor("#1F3A68"))
+        monthTitle.setOnClickListener { pickYearMonth() }
+        head.addView(monthTitle, wrap())
+
+        todayBtn = label("오늘", 12f, true)
+        todayBtn.gravity = Gravity.CENTER
+        styleButton(todayBtn, 0, 12)
+        todayBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
+        todayBtn.setOnClickListener { goToday() }
+        val tlp = LinearLayout.LayoutParams(-2, -2)
+        tlp.setMargins(0, 0, dp(6), 0)
+        head.addView(todayBtn, tlp)
+
+        val now = Calendar.getInstance()
+        val quickBtn = label("메모", 12f, true)
+        quickBtn.gravity = Gravity.CENTER
+        styleButton(quickBtn, 1, 12)
+        quickBtn.setPadding(dp(9), dp(5), dp(9), dp(5))
+        quickBtn.setOnClickListener {
+            openNestedDay(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH), "memo", null)
+        }
+        val qlp = LinearLayout.LayoutParams(-2, -2)
+        qlp.setMargins(0, 0, dp(4), 0)
+        head.addView(quickBtn, qlp)
+
+        val musicQuickBtn = label("음악", 12f, true)
+        musicQuickBtn.gravity = Gravity.CENTER
+        styleButton(musicQuickBtn, 2, 12)
+        musicQuickBtn.setPadding(dp(9), dp(5), dp(9), dp(5))
+        musicQuickBtn.setOnClickListener {
+            openNestedDay(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH), "music", null)
+        }
+        val mqlp = LinearLayout.LayoutParams(-2, -2)
+        mqlp.setMargins(0, 0, dp(4), 0)
+        head.addView(musicQuickBtn, mqlp)
+
+        val myQuickBtn = label("MY", 12f, true)
+        myQuickBtn.gravity = Gravity.CENTER
+        styleButton(myQuickBtn, 3, 12)
+        myQuickBtn.setPadding(dp(9), dp(5), dp(9), dp(5))
+        myQuickBtn.setOnClickListener {
+            openNestedDay(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH), "my", null)
+        }
+        head.addView(myQuickBtn, LinearLayout.LayoutParams(-2, -2))
+
+        val next = label("›", 28f, true)
+        next.gravity = Gravity.CENTER
+        next.setPadding(dp(10), 0, dp(12), 0)
+        head.addView(next)
+        cal.addView(head)
+
+        val week = LinearLayout(this)
+        week.orientation = LinearLayout.HORIZONTAL
+        val names = arrayOf("일", "월", "화", "수", "목", "금", "토")
+        for (i in 0..6) {
+            var color = "#444444"
+            if (i == 0) color = "#E53935"
+            if (i == 6) color = "#1976D2"
+            val w = cellText(names[i], 13f, color, true)
+            w.setPadding(0, dp(10), 0, dp(10))
+            week.addView(w, wrap())
+        }
+        cal.addView(week)
+
+        gridBox = LinearLayout(this)
+        gridBox.orientation = LinearLayout.VERTICAL
+        cal.addView(gridBox)
+
+        prev.setOnClickListener {
+            month -= 1
+            if (month < 1) {
+                month = 12
+                year -= 1
+            }
+            drawMonth()
+        }
+        next.setOnClickListener {
+            month += 1
+            if (month > 12) {
+                month = 1
+                year += 1
+            }
+            drawMonth()
+        }
+
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.setMargins(dp(8), dp(-24), dp(8), dp(12))
+        root.addView(cal, lp)
+
+        addCard(root, todayFocusCard(), 12)
+        addCard(root, summaryCard(), 12)
+        addCard(root, fortuneCard(), 12)
+        addCard(root, briefCard(), 20)
+
+        drawMonth()
+        return sv
+    }
+
+    private fun addDday() {
+        val n = Calendar.getInstance()
+        showScrollDateDialog(
+            "D-day 날짜 선택",
+            n.get(Calendar.YEAR),
+            n.get(Calendar.MONTH) + 1,
+            n.get(Calendar.DAY_OF_MONTH)
+        ) { yy, mm, dd ->
+            val e = EditText(this)
+            e.hint = "이름 (예: 여행, 시험)"
+            val container = FrameLayout(this)
+            container.setPadding(dp(20), dp(8), dp(20), 0)
+            container.addView(e, FrameLayout.LayoutParams(-1, -2))
+            AlertDialog.Builder(this)
+                .setTitle("D-day 이름")
+                .setView(container)
+                .setPositiveButton("저장") { _, _ ->
+                    val t = e.text.toString().trim()
+                    if (t.isNotEmpty()) {
+                        Extra.ddaySet(this, yy, mm, dd, t)
+                        WidgetProvider.refresh(this)
+                        show(cur)
+                    } else {
+                        Toast.makeText(this, "D-day 이름을 입력해 주세요", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
+    }
+
+    private fun clearAllDdays() {
+        getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
+        WidgetProvider.refresh(this)
+        show(cur)
+    }
+
+    private fun pickBirth() {
+        showScrollDateDialog("생일 선택 (위아래로 스크롤)", 1990, 1, 1) { yy, mm, dd ->
+            Fortune.setBirth(this, yy, mm, dd)
+            WidgetProvider.refresh(this)
+            show(cur)
+        }
+    }
+
+    private fun show(i: Int) {
+        cur = i
+        if (i != 0) {
+            nestedDay = null
+            nestedSection = null
+            nestedSubAction = null
+        }
+        pages.removeAllViews()
+        val v: View = when (i) {
+            0 -> buildHome()
+            1 -> MemoView.build(this)
+            2 -> MusicView.build(this)
+            3 -> buildHome()
+            else -> buildHome()
+        }
+        pages.addView(v, FrameLayout.LayoutParams(-1, -1))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 이전 실행에서 앱이 튕겼다면 원인을 화면에 보여줌
-        val crashPrefs = getSharedPreferences("crash_log", MODE_PRIVATE)
-        val savedCrash = crashPrefs.getString("trace", null)
-        if (!savedCrash.isNullOrBlank()) {
-            showCrashReport(savedCrash)
+        val crashPrefs = getSharedPreferences("crash", MODE_PRIVATE)
+        val crash = crashPrefs.getString("msg", null)
+        if (crash != null) {
+            crashPrefs.edit().clear().apply()
+            val tv = TextView(this)
+            tv.text = crash
+            tv.setPadding(40, 100, 40, 40)
+            setContentView(tv)
             return
         }
-
-        // 앞으로 튕기면 원인을 저장해 둠
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            try {
-                crashPrefs.edit()
-                    .putString("trace", error.stackTraceToString().take(3500))
-                    .commit()
-            } catch (_: Throwable) {
-            }
-            previousHandler?.uncaughtException(thread, error)
-        }
-
-        try {
-            loadEntries()
-            loadPhotos()
-        } catch (_: Throwable) {
-        }
-
-        startAuthentication()
-    }
-
-    private fun showCrashReport(trace: String) {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
-            setPadding(30, 80, 30, 30)
-        }
-
-        layout.addView(
-            TextView(this).apply {
-                text = "이전 실행에서 앱이 멈춘 원인입니다.\n이 화면을 캡처해서 보내주세요."
-                textSize = 15f
-                setTextColor(Color.BLACK)
-                setPadding(0, 0, 0, 20)
-            }
-        )
-
-        layout.addView(
-            Button(this).apply {
-                text = "기록 지우고 앱 다시 시작"
-                isAllCaps = false
-                setOnClickListener {
-                    getSharedPreferences("crash_log", MODE_PRIVATE)
-                        .edit().remove("trace").commit()
-                    recreate()
-                }
-            }
-        )
-
-        val scroll = ScrollView(this)
-        scroll.addView(
-            TextView(this).apply {
-                text = trace
-                textSize = 11f
-                setTextColor(Color.BLACK)
-                setTextIsSelectable(true)
-            }
-        )
-        layout.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        setContentView(layout)
-    }
-
-    private fun showErrorScreen(message: String) {
-        setContentView(
-            TextView(this).apply {
-                text = message
-                textSize = 14f
-                setTextColor(Color.BLACK)
-                setBackgroundColor(Color.WHITE)
-                setTextIsSelectable(true)
-                setPadding(40, 100, 40, 40)
-            }
-        )
-    }
-
-    private fun showLockScreen(message: String) {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(pageBackground)
-            setPadding(dp(30), dp(30), dp(30), dp(30))
-        }
-
-        layout.addView(
-            TextView(this).apply {
-                text = "DAYFLOW\nDiary"
-                textSize = 28f
-                gravity = Gravity.CENTER
-                setTextColor(ink)
-                typeface = Typeface.create("serif", Typeface.BOLD)
-                setPadding(0, 0, 0, dp(24))
-            }
-        )
-
-        layout.addView(
-            TextView(this).apply {
-                text = message
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setTextColor(Color.GRAY)
-                setPadding(0, 0, 0, dp(24))
-            }
-        )
-
-        layout.addView(
-            Button(this).apply {
-                text = "다시 인증하기"
-                isAllCaps = false
-                setTextColor(Color.WHITE)
-                background = metallicOlive(10)
-                setOnClickListener { startAuthentication() }
-            },
-            LinearLayout.LayoutParams(-1, dp(52))
-        )
-
-        setContentView(layout)
-    }
-
-    private fun openApp() {
-        if (isAuthenticated) return
-        isAuthenticated = true
-
-        try {
-            showScreen()
-        } catch (e: Throwable) {
-            showErrorScreen(
-                "화면 오류\n" + e.toString() + "\n\n" +
-                    e.stackTrace.take(8).joinToString("\n")
-            )
-            return
-        }
-
-        if (needsReinstallRecoveryPrompt) {
-            needsReinstallRecoveryPrompt = false
-            try {
-                promptReinstallRecovery()
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    private fun startAuthentication() {
-        if (isAuthenticated) return
-
-        if (!REQUIRE_LOCK) {
-            openApp()
-            return
-        }
-
-        try {
-            val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
-            val secure = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                keyguard.isDeviceSecure
-            } else {
-                keyguard.isKeyguardSecure
-            }
-
-            if (!secure) {
-                Toast.makeText(
-                    this,
-                    "휴대전화에 화면 잠금이 없어 인증 없이 열었어요. 설정에서 잠금을 등록하면 일기를 보호할 수 있어요.",
-                    Toast.LENGTH_LONG
-                ).show()
-                openApp()
-                return
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                try {
-                    authenticateWithBiometricPrompt()
-                } catch (_: Throwable) {
-                    authenticateWithKeyguard()
-                }
-            } else {
-                authenticateWithKeyguard()
-            }
-        } catch (e: Throwable) {
-            showLockScreen("인증을 시작하지 못했습니다.\n" + e.javaClass.simpleName)
-        }
-    }
-
-    private fun authenticateWithBiometricPrompt() {
-        val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
-            .setTitle("DAYFLOW Diary 잠금")
-            .setSubtitle("지문 또는 휴대전화 화면 잠금으로 인증하세요.")
-            .setAllowedAuthenticators(
-                android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
-            .build()
-
-        prompt.authenticate(
-            CancellationSignal(),
-            mainExecutor,
-            object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-
-                override fun onAuthenticationSucceeded(
-                    result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?
-                ) {
-                    openApp()
-                }
-
-                override fun onAuthenticationError(
-                    errorCode: Int,
-                    errString: CharSequence?
-                ) {
-                    // 5 = 취소됨, 10 = 사용자가 취소
-                    if (errorCode == 5 || errorCode == 10) {
-                        showLockScreen("인증이 취소되었습니다.")
-                    } else {
-                        try {
-                            authenticateWithKeyguard()
-                        } catch (_: Throwable) {
-                            showLockScreen("인증 오류 ($errorCode)\n${errString ?: ""}")
-                        }
-                    }
-                }
-
-                override fun onAuthenticationFailed() {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "지문을 다시 인식해 주세요.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        )
-    }
-
-    private fun authenticateWithKeyguard() {
-        try {
-            val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
-            val intent = keyguard.createConfirmDeviceCredentialIntent(
-                "DAYFLOW Diary 잠금",
-                "휴대전화 화면 잠금으로 인증하세요."
-            )
-
-            if (intent == null) {
-                openApp()
-                return
-            }
-
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, AUTH_REQUEST)
-        } catch (e: Throwable) {
-            showLockScreen("인증 화면을 열 수 없습니다.\n" + e.javaClass.simpleName)
-        }
-    }
-
-    override fun onDestroy() {
-        removeWeatherLocationUpdates()
-        super.onDestroy()
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (!isAuthenticated) return super.dispatchTouchEvent(event)
-
-        when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                touchStartX = event.rawX
-                touchStartY = event.rawY
-            }
-
-            MotionEvent.ACTION_UP -> {
-                val dx = event.rawX - touchStartX
-                val dy = event.rawY - touchStartY
-
-                if (kotlin.math.abs(dx) > dp(65) &&
-                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3f
-                ) {
-                    if (!drawerOpen && touchStartX < dp(35) && dx > 0) {
-                        openDrawer()
-                    } else if (drawerOpen && dx < 0 &&
-                        touchStartX < dp(drawerWidth + 50)
-                    ) {
-                        closeDrawer()
-                    }
-                }
-            }
-        }
-        return super.dispatchTouchEvent(event)
-    }
-
-    private fun showScreen() {
-        drawerOpen = false
-
-        root = FrameLayout(this).apply {
-            setBackgroundColor(pageBackground)
-        }
-
-        val app = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(pageBackground)
-        }
-
-        root.addView(app, FrameLayout.LayoutParams(-1, -1))
-
-        val banner = FrameLayout(this).apply {
-            background = rounded(Color.rgb(115, 125, 104), 14)
-            clipToOutline = true
-        }
-
-        val bannerImage = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundColor(Color.rgb(115, 125, 104))
-        }
-
-        banner.addView(bannerImage, FrameLayout.LayoutParams(-1, -1))
-
-        banner.addView(
-            View(this).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(
-                        0xB8000000.toInt(),
-                        0x55000000,
-                        0x77000000
-                    )
-                )
-            },
-            FrameLayout.LayoutParams(-1, -1)
-        )
-
-        banner.addView(
-            TextView(this).apply {
-                text = dailyBannerQuote()
-                textSize = 19f
-                setTextColor(Color.WHITE)
-                setTypeface(typeface, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                setPadding(dp(24), dp(12), dp(24), dp(12))
-                maxLines = 2
-                setShadowLayer(6f, 0f, 2f, Color.BLACK)
-            },
-            FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)
-        )
-
-        app.addView(
-            banner,
-            LinearLayout.LayoutParams(-1, dp(180)).apply {
-                setMargins(dp(18), dp(12), dp(18), dp(12))
-            }
-        )
-
-        loadDailyBanner(bannerImage)
-
-        val menu = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(5), dp(10), dp(12))
-        }
-
-        listOf("일기 쓰기", "세로 메모지", "포스트잇 모아보기")
-            .forEachIndexed { index, label ->
-                menu.addView(
-                    TextView(this).apply {
-                        text = label
-                        textSize = 12f
-                        gravity = Gravity.CENTER
-                        setPadding(dp(8), dp(12), dp(8), dp(12))
-                        setTextColor(
-                            if (currentMode == index) Color.WHITE else ink
-                        )
-                        background = if (currentMode == index) {
-                            metallicOlive(12)
-                        } else {
-                            softSilver(12)
-                        }
-                        elevation = dp(3).toFloat()
-                        setOnClickListener {
-                            currentMode = index
-                            selectedPhotoUris.clear()
-                            showScreen()
-                        }
-                    },
-                    LinearLayout.LayoutParams(0, dp(43), 1f).apply {
-                        setMargins(dp(3), 0, dp(3), 0)
-                    }
-                )
-            }
-
-        app.addView(menu)
-
-        val scroll = ScrollView(this)
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(17), dp(8), dp(17), dp(30))
-        }
-
-        scroll.addView(content)
-        app.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-
-        when (currentMode) {
-            0 -> buildDiary(content)
-            1 -> buildMemoCollection(content, false)
-            2 -> buildMemoCollection(content, true)
-            3 -> buildPhotoAlbum(content)
-        }
-
-        buildDrawer()
-    }
-
-    private fun dailyBannerQuote(): String {
-        val quotes = listOf(
-            "오늘도 충분히 잘하고 있어.",
-            "천천히 가도 괜찮아. 멈추지만 않으면 돼.",
-            "오늘의 작은 걸음이 내일을 바꿔.",
-            "너의 하루는 그 자체로 소중해.",
-            "잘하려 애쓴 오늘, 그것만으로 충분해.",
-            "좋은 일은 생각보다 가까이에 있어.",
-            "오늘도 너답게, 편안하게.",
-            "지금까지 잘 버텨왔고 앞으로도 잘할 거야.",
-            "작은 행복을 놓치지 않는 하루가 되길.",
-            "오늘은 어제보다 조금 더 웃어보자.",
-            "새로운 하루에는 새로운 기회가 있어.",
-            "오늘도 네 편이 되어주자.",
-            "조금 느려도 괜찮아. 잘 가고 있어.",
-            "마음 편한 하루가 가장 좋은 하루야.",
-            "언젠가 오늘을 웃으며 이야기할 거야."
-        )
-
-        val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-
-        val index = if (prefs.getString("banner_quote_date", "") == key) {
-            prefs.getInt("banner_quote_index", 0).coerceIn(quotes.indices)
-        } else {
-            val old = prefs.getInt("banner_quote_index", -1)
-            var next = Random.nextInt(quotes.size)
-            if (next == old) next = (next + 1) % quotes.size
-
-            prefs.edit()
-                .putString("banner_quote_date", key)
-                .putInt("banner_quote_index", next)
-                .apply()
-
-            next
-        }
-
-        return quotes[index]
-    }
-
-    private fun loadDailyBanner(target: ImageView) {
-        val urls = listOf(
-            "https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=1200&auto=format&fit=crop",
-            "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=1200&auto=format&fit=crop",
-            "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=1200&auto=format&fit=crop",
-            "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1200&auto=format&fit=crop",
-            "https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=1200&auto=format&fit=crop",
-            "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1200&auto=format&fit=crop",
-            "https://images.unsplash.com/photo-1500534623283-312aade485b7?w=1200&auto=format&fit=crop",
-            "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=1200&auto=format&fit=crop"
-        )
-
-        val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-
-        val index = if (prefs.getString("banner_date", "") == key) {
-            prefs.getInt("banner_index", 0).coerceIn(urls.indices)
-        } else {
-            val old = prefs.getInt("banner_index", -1)
-            var next = Random.nextInt(urls.size)
-            if (next == old) next = (next + 1) % urls.size
-
-            prefs.edit()
-                .putString("banner_date", key)
-                .putInt("banner_index", next)
-                .apply()
-
-            next
-        }
-
-        Thread {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = URL(urls[index]).openConnection() as HttpURLConnection
-                connection.connectTimeout = 10000
-                connection.readTimeout = 15000
-                connection.connect()
-
-                val bitmap = connection.inputStream.use {
-                    BitmapFactory.decodeStream(it)
-                }
-
-                if (bitmap != null) {
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            target.setImageBitmap(bitmap)
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            } finally {
-                connection?.disconnect()
-            }
-        }.start()
-    }
-
-    private fun buildDrawer() {
-        scrim = View(this).apply {
-            setBackgroundColor(Color.BLACK)
-            alpha = 0f
-            visibility = View.GONE
-            setOnClickListener { closeDrawer() }
-        }
-
-        root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
-
-        drawerPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(35), dp(20), dp(20))
-            setBackgroundColor(drawerColor)
-            elevation = dp(15).toFloat()
-        }
-
-        root.addView(
-            drawerPanel,
-            FrameLayout.LayoutParams(dp(drawerWidth), -1, Gravity.START)
-        )
-
-        drawerPanel.translationX = -dp(drawerWidth).toFloat()
-
-        drawerPanel.addView(
-            TextView(this).apply {
-                text = "DAYFLOW\nDiary"
-                textSize = 25f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                typeface = Typeface.create("serif", Typeface.BOLD)
-                setPadding(0, dp(15), 0, dp(35))
-            }
-        )
-
-        drawerPanel.addView(
-            View(this).apply {
-                setBackgroundColor(Color.rgb(110, 116, 105))
-            },
-            LinearLayout.LayoutParams(-1, dp(1))
-        )
-
-        addDrawerItem("⌂", "일기 쓰기", 0)
-        addDrawerItem("▤", "세로 메모지", 1)
-        addDrawerItem("▧", "포스트잇 모아보기", 2)
-        addDrawerItem("▣", "사진첩", 3)
-
-        drawerPanel.addView(
-            TextView(this).apply {
-                text = "⇅    데이터 백업 · 복원"
-                textSize = 15f
-                gravity = Gravity.CENTER_VERTICAL
-                setTextColor(ink)
-                setPadding(dp(15), 0, dp(8), 0)
-                background = softSilver(12)
-                elevation = dp(3).toFloat()
-                setOnClickListener {
-                    closeDrawer()
-                    showBackupRestoreDialog()
-                }
-            },
-            LinearLayout.LayoutParams(-1, dp(57)).apply {
-                setMargins(0, dp(7), 0, dp(7))
-            }
-        )
-
-        drawerPanel.addView(
-            TextView(this).apply {
-                text = "▣    기록 보기"
-                textSize = 16f
-                gravity = Gravity.CENTER_VERTICAL
-                setTextColor(Color.WHITE)
-                setPadding(dp(12), dp(17), dp(8), dp(17))
-                setOnClickListener {
-                    closeDrawer()
-                    showHistory()
-                }
-            },
-            LinearLayout.LayoutParams(-1, dp(55))
-        )
-
-        drawerPanel.addView(
-            View(this),
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
-
-        drawerPanel.addView(
-            View(this).apply {
-                setBackgroundColor(Color.rgb(110, 116, 105))
-            },
-            LinearLayout.LayoutParams(-1, dp(1))
-        )
-
-        drawerPanel.addView(
-            TextView(this).apply {
-                text = "♥\n오늘도 행복한 하루 되세요\n:)"
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(Color.LTGRAY)
-                setPadding(0, dp(20), 0, dp(20))
-            }
-        )
-
-        menuHandle = TextView(this).apply {
-            text = "›"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = metallicOlive(13)
-            elevation = dp(20).toFloat()
-            setOnClickListener {
-                if (drawerOpen) closeDrawer() else openDrawer()
-            }
-        }
-
-        root.addView(
-            menuHandle,
-            FrameLayout.LayoutParams(
-                dp(25),
-                dp(76),
-                Gravity.START or Gravity.CENTER_VERTICAL
-            )
-        )
-    }
-
-    private fun addDrawerItem(icon: String, name: String, mode: Int) {
-        drawerPanel.addView(
-            TextView(this).apply {
-                text = "$icon$name"
-                textSize = 16f
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(15), 0, dp(8), 0)
-                setTextColor(
-                    if (currentMode == mode) Color.WHITE else Color.LTGRAY
-                )
-                background = if (currentMode == mode) {
-                    metallicOlive(12)
-                } else {
-                    rounded(drawerColor, 12)
-                }
-                if (currentMode == mode) elevation = dp(4).toFloat()
-
-                setOnClickListener {
-                    currentMode = mode
-                    selectedPhotoUris.clear()
-                    showScreen()
-                }
-            },
-            LinearLayout.LayoutParams(-1, dp(57)).apply {
-                setMargins(0, dp(7), 0, dp(7))
-            }
-        )
-    }
-
-    private fun openDrawer() {
-        if (drawerOpen) return
-        drawerOpen = true
-        scrim.visibility = View.VISIBLE
-        menuHandle.text = "‹"
-
-        scrim.animate().alpha(0.48f).setDuration(220).start()
-        drawerPanel.animate().translationX(0f).setDuration(240).start()
-        menuHandle.animate()
-            .translationX(dp(drawerWidth).toFloat())
-            .setDuration(240)
-            .start()
-    }
-
-    private fun closeDrawer() {
-        if (!drawerOpen) return
-        drawerOpen = false
-        menuHandle.text = "›"
-
-        drawerPanel.animate()
-            .translationX(-dp(drawerWidth).toFloat())
-            .setDuration(220)
-            .start()
-
-        menuHandle.animate()
-            .translationX(0f)
-            .setDuration(220)
-            .start()
-
-        scrim.animate()
-            .alpha(0f)
-            .setDuration(220)
-            .withEndAction {
-                scrim.visibility = View.GONE
-            }
-            .start()
-    }
-
-    private fun formatDateWithWeekday(rawDate: String): String {
-        return try {
-            val parser = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-            val parsed = parser.parse(rawDate) ?: return rawDate
-            val weekday = SimpleDateFormat("E", Locale.KOREAN).format(parsed)
-            "$rawDate ($weekday)"
-        } catch (_: Exception) {
-            rawDate
-        }
-    }
-
-    private fun extractRawDate(displayDate: String): String {
-        return displayDate.substringBefore(" ").trim()
-    }
-
-    private fun openDatePickerForDiary() {
-        val cal = Calendar.getInstance()
-        val parts = extractRawDate(dateText.text.toString()).split("-")
-        if (parts.size == 3) {
-            parts[0].toIntOrNull()?.let { cal.set(Calendar.YEAR, it) }
-            parts[1].toIntOrNull()?.let {
-                cal.set(Calendar.MONTH, (it - 1).coerceIn(0, 11))
-            }
-            parts[2].toIntOrNull()?.let {
-                cal.set(Calendar.DAY_OF_MONTH, it.coerceIn(1, 31))
-            }
-        }
-
-        DatePickerDialog(
-            this,
-            { _, year, month, dayOfMonth ->
-                val mm = String.format(Locale.getDefault(), "%02d", month + 1)
-                val dd = String.format(Locale.getDefault(), "%02d", dayOfMonth)
-                dateText.text = formatDateWithWeekday("$year-$mm-$dd")
-            },
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
-    }
-
-    private fun confirmDeleteDiary(entryId: Long) {
-        AlertDialog.Builder(this)
-            .setTitle("일기 삭제")
-            .setMessage("이 일기를 삭제할까요?")
-            .setNegativeButton("취소", null)
-            .setPositiveButton("삭제") { _, _ ->
-                entries.removeAll { it.id == entryId }
-                persistEntries()
-                selectedId = null
-                currentMode = 0
-                Toast.makeText(this, "일기가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
-                showScreen()
-            }
-            .show()
-    }
-
-    private fun buildDiary(target: LinearLayout, entry: DiaryEntry? = null) {
-        target.removeAllViews()
-        selectedId = entry?.id
-        selectedMood = entry?.mood?.ifBlank { "차분함" } ?: "차분함"
-
-        val sheet = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(23), dp(25), dp(23), dp(25))
-            background = rounded(paper, 8)
-            elevation = dp(3).toFloat()
-        }
-
-        target.addView(sheet, LinearLayout.LayoutParams(-1, -2))
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        header.addView(
-            TextView(this).apply {
-                text = "TODAY'S DIARY"
-                textSize = 11f
-                letterSpacing = 0.15f
-                setTextColor(accent)
-            },
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        diaryWeatherText = TextView(this).apply {
-            text = "📍 지역 확인 중 · 날씨 확인 중"
-            textSize = 12f
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setTextColor(Color.GRAY)
-            maxLines = 2
-        }
-
-        header.addView(diaryWeatherText)
-        sheet.addView(header)
-
-        refreshLocationWeather()
-
-        dateText = TextView(this).apply {
-            text = formatDateWithWeekday(entry?.date ?: today())
-            textSize = 14f
-            setTextColor(accent)
-            setPadding(0, dp(15), 0, dp(12))
-            setOnClickListener { openDatePickerForDiary() }
-        }
-
-        sheet.addView(dateText)
-
-        val moodRow = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setPadding(0, 0, 0, dp(14))
-        }
-
-        val moodContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        moodContainer.addView(
-            TextView(this).apply {
-                text = "오늘 기분 "
-                textSize = 12f
-                setTextColor(Color.GRAY)
-                setPadding(0, 0, dp(6), 0)
-            }
-        )
-
-        val moodChipViews = mutableListOf<Pair<String, TextView>>()
-
-        moodOptions.forEach { mood ->
-            val chip = TextView(this).apply {
-                text = mood
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setPadding(dp(11), dp(6), dp(11), dp(6))
-                val active = selectedMood == mood
-                setTextColor(if (active) Color.WHITE else ink)
-                background = if (active) metallicOlive(14) else softSilver(14)
-                setOnClickListener {
-                    selectedMood = mood
-                    moodChipViews.forEach { (label, view) ->
-                        val isNowSelected = label == selectedMood
-                        view.setTextColor(if (isNowSelected) Color.WHITE else ink)
-                        view.background =
-                            if (isNowSelected) metallicOlive(14) else softSilver(14)
-                    }
-                }
-            }
-            moodChipViews.add(mood to chip)
-            moodContainer.addView(
-                chip,
-                LinearLayout.LayoutParams(-2, -2).apply {
-                    setMargins(0, 0, dp(6), 0)
-                }
-            )
-        }
-
-        moodRow.addView(moodContainer)
-        sheet.addView(moodRow)
-
-        sheet.addView(
-            TextView(this).apply {
-                text = diaryStreakMessage()
-                textSize = 13f
-                setTextColor(accent)
-                setPadding(0, 0, 0, dp(if (entry == null) 6 else 14))
-            }
-        )
-
-        if (entry == null) {
-            val question = todayPrompt()
-            sheet.addView(
-                TextView(this).apply {
-                    text = "💭 오늘의 질문: $question\n(눌러서 본문에 넣기)"
-                    textSize = 12f
-                    setTextColor(Color.GRAY)
-                    setPadding(0, 0, 0, dp(14))
-                    setOnClickListener {
-                        val current = bodyInput.text.toString()
-                        if (!current.contains(question)) {
-                            val merged = if (current.isBlank()) {
-                                question + "\n\n"
-                            } else {
-                                question + "\n\n" + current
-                            }
-                            bodyInput.setText(merged)
-                            bodyInput.setSelection(bodyInput.text.length)
-                        }
-                    }
-                }
-            )
-        }
-
-        titleInput = EditText(this).apply {
-            hint = "오늘의 제목을 적어보세요"
-            setText(
-                entry?.title
-                    ?: prefs.getString("draft_title", "")
-                    ?: ""
-            )
-            textSize = 23f
-            setTextColor(ink)
-            setHintTextColor(Color.LTGRAY)
-            typeface = Typeface.create("serif", Typeface.BOLD)
-            background = null
-            setSingleLine(true)
-            setPadding(0, dp(8), 0, dp(15))
-        }
-
-        sheet.addView(titleInput)
-
-        sheet.addView(
-            View(this).apply {
-                setBackgroundColor(Color.rgb(225, 220, 207))
-            },
-            LinearLayout.LayoutParams(-1, dp(1))
-        )
-
-        bodyInput = EditText(this).apply {
-            hint = "오늘 있었던 일들을 자유롭게 적어보세요.\n\n기억하고 싶은 순간도 좋고,\n마음속에 담아둔 이야기도 좋습니다.\n\n이곳은 나만의 작은 기록 공간입니다."
-            setText(
-                entry?.body
-                    ?: prefs.getString("draft_body", "")
-                    ?: ""
-            )
-            textSize = 17f
-            setTextColor(ink)
-            setHintTextColor(Color.rgb(174, 168, 153))
-            gravity = Gravity.TOP
-            minLines = 15
-            background = null
-            setPadding(0, dp(20), 0, dp(15))
-            setLineSpacing(dp(5).toFloat(), 1f)
-        }
-
-        sheet.addView(bodyInput)
-
-        val counter = TextView(this).apply {
-            textSize = 12f
-            gravity = Gravity.END
-            setTextColor(Color.GRAY)
-            setPadding(0, 0, 0, dp(10))
-        }
-        sheet.addView(counter)
-
-        fun refreshCounter() {
-            counter.text = "${bodyInput.text.length}자"
-        }
-        refreshCounter()
-
-        val draftWatcher = object : TextWatcher {
-            override fun beforeTextChanged(
-                s: CharSequence?, start: Int, count: Int, after: Int
-            ) {
-            }
-
-            override fun onTextChanged(
-                s: CharSequence?, start: Int, before: Int, count: Int
-            ) {
-            }
-
-            override fun afterTextChanged(s: Editable?) {
-                refreshCounter()
-                if (selectedId == null) {
-                    prefs.edit()
-                        .putString("draft_title", titleInput.text.toString())
-                        .putString("draft_body", bodyInput.text.toString())
-                        .apply()
-                }
-            }
-        }
-        titleInput.addTextChangedListener(draftWatcher)
-        bodyInput.addTextChangedListener(draftWatcher)
-
-        sheet.addView(
-            Button(this).apply {
-                text = "기록 저장하기"
-                isAllCaps = false
-                textSize = 16f
-                setTextColor(Color.WHITE)
-                background = metallicOlive(10)
-                elevation = dp(5).toFloat()
-                setOnClickListener { saveDiary() }
-            },
-            LinearLayout.LayoutParams(-1, dp(52))
-        )
-
-        if (entry != null) {
-            sheet.addView(
-                TextView(this).apply {
-                    text = "이 일기 삭제"
-                    textSize = 14f
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.rgb(168, 62, 56))
-                    setPadding(dp(10), dp(16), dp(10), dp(4))
-                    setOnClickListener { confirmDeleteDiary(entry.id) }
-                }
-            )
-        }
-
-        target.addView(
-            TextView(this).apply {
-                text = "+ 새 일기 쓰기"
-                textSize = 15f
-                gravity = Gravity.CENTER
-                setTextColor(accent)
-                setPadding(dp(10), dp(22), dp(10), dp(15))
-                setOnClickListener {
-                    clearDraft()
-                    buildDiary(target)
-                }
-            }
-        )
-    }
-
-    private fun clearDraft() {
-        prefs.edit()
-            .remove("draft_title")
-            .remove("draft_body")
-            .apply()
-    }
-
-    private fun calcStreak(): Int {
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        val days = entries.map { it.date }.toSet()
-        val cal = Calendar.getInstance()
-
-        if (!days.contains(fmt.format(cal.time))) {
-            cal.add(Calendar.DAY_OF_YEAR, -1)
-        }
-
-        var streak = 0
-        while (days.contains(fmt.format(cal.time))) {
-            streak++
-            cal.add(Calendar.DAY_OF_YEAR, -1)
-        }
-        return streak
-    }
-
-    private fun todayPrompt(): String {
-        val questions = listOf(
-            "오늘 가장 기억에 남는 순간은 무엇이었나요?",
-            "오늘 나를 웃게 한 것은 무엇인가요?",
-            "오늘 고마웠던 사람이나 일이 있나요?",
-            "오늘 새로 알게 된 것은 무엇인가요?",
-            "지금 내 마음을 색깔로 표현하면 어떤 색인가요?",
-            "오늘 잘한 일 한 가지를 적어보세요.",
-            "오늘 조금 아쉬웠던 점은 무엇인가요?",
-            "내일의 나에게 해주고 싶은 말은 무엇인가요?",
-            "오늘 먹은 것 중 가장 맛있었던 것은?",
-            "오늘 하루를 한 문장으로 말하면?",
-            "요즘 나를 가장 설레게 하는 것은 무엇인가요?",
-            "오늘 마주친 풍경 중 기억하고 싶은 것은?",
-            "지금 가장 하고 싶은 일은 무엇인가요?",
-            "오늘 나에게 힘이 되었던 말이 있나요?",
-            "오늘의 날씨와 내 기분은 어떻게 닮았나요?",
-            "요즘 자주 떠오르는 생각은 무엇인가요?",
-            "오늘 나를 위해 한 작은 일은 무엇인가요?",
-            "한 달 뒤의 나는 오늘을 어떻게 기억할까요?",
-            "오늘 만난 사람 중 인상 깊었던 사람은?",
-            "오늘 하루, 점수를 준다면 몇 점이고 이유는?"
-        )
-        val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-        return questions[dayOfYear % questions.size]
-    }
-
-    private fun saveDiary() {
-        val title = titleInput.text.toString().trim()
-        val body = bodyInput.text.toString().trim()
-
-        if (title.isEmpty() && body.isEmpty()) {
-            Toast.makeText(this, "내용을 입력해 주세요.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val id = selectedId ?: System.currentTimeMillis()
-        val rawDate = extractRawDate(dateText.text.toString())
-
-        val item = DiaryEntry(
-            id,
-            rawDate,
-            title,
-            body,
-            selectedMood
-        )
-
-        val index = entries.indexOfFirst { it.id == id }
-
-        if (index >= 0) {
-            entries[index] = item
-        } else {
-            entries.add(0, item)
-        }
-
-        persistEntries()
-        clearDraft()
-
-        selectedId = null
-        currentMode = 0
-
-        Toast.makeText(
-            this,
-            "일기가 저장되었습니다.",
-            Toast.LENGTH_SHORT
-        ).show()
-
-        showScreen()
-    }
-
-    private fun buildMemoCollection(target: LinearLayout, sticky: Boolean) {
-        target.removeAllViews()
-
-        target.addView(
-            TextView(this).apply {
-                text = if (sticky) "나의 작은 기록들" else "소중한 하루의 기록"
-                textSize = 21f
-                typeface = Typeface.create("serif", Typeface.BOLD)
-                setTextColor(ink)
-                setPadding(dp(5), dp(10), dp(5), dp(8))
-            }
-        )
-
-        target.addView(
-            TextView(this).apply {
-                text = if (sticky) {
-                    "메모지를 좌우로 넘겨 기록을 살펴보세요."
-                } else {
-                    "아이보리 종이 위에 쌓인 나의 일기입니다."
-                }
-                textSize = 13f
-                setTextColor(Color.GRAY)
-                setPadding(dp(5), 0, dp(5), dp(14))
-            }
-        )
-
-        val searchBox = EditText(this).apply {
-            hint = "제목, 내용, 날짜, 기분으로 검색..."
-            setText(searchQuery)
-            textSize = 14f
-            setTextColor(ink)
-            setHintTextColor(Color.rgb(160, 154, 140))
-            setSingleLine(true)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            background = GradientDrawable().apply {
-                setColor(paper)
-                cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), Color.rgb(216, 209, 194))
-            }
-        }
-
-        target.addView(
-            searchBox,
-            LinearLayout.LayoutParams(-1, -2).apply {
-                setMargins(0, 0, 0, dp(10))
-            }
-        )
-
-        target.addView(
-            TextView(this).apply {
-                text = "+ 새 일기 작성하기"
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setTextColor(ink)
-                setPadding(dp(12), dp(13), dp(12), dp(13))
-                background = softSilver(10)
-                elevation = dp(3).toFloat()
-                setOnClickListener {
-                    currentMode = 0
-                    showScreen()
-                }
-            },
-            LinearLayout.LayoutParams(-1, -2)
-        )
-
-        val cardsArea = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        target.addView(cardsArea, LinearLayout.LayoutParams(-1, -2))
-
-        fun renderFilteredCards(keyword: String) {
-            cardsArea.removeAllViews()
-            val q = keyword.trim().lowercase(Locale.getDefault())
-            val filtered = if (q.isEmpty()) {
-                entries.toList()
-            } else {
-                entries.filter {
-                    it.title.lowercase(Locale.getDefault()).contains(q) ||
-                        it.body.lowercase(Locale.getDefault()).contains(q) ||
-                        it.date.lowercase(Locale.getDefault()).contains(q) ||
-                        it.mood.lowercase(Locale.getDefault()).contains(q)
-                }
-            }
-
-            if (filtered.isEmpty()) {
-                cardsArea.addView(
-                    TextView(this).apply {
-                        text = if (entries.isEmpty()) {
-                            "\n\n아직 기록이 없습니다.\n첫 번째 하루를 기록해 보세요."
-                        } else {
-                            "\n\n검색 조건에 맞는 기록이 없습니다."
-                        }
-                        textSize = 15f
-                        gravity = Gravity.CENTER
-                        setTextColor(Color.GRAY)
-                        setPadding(dp(10), dp(35), dp(10), dp(35))
-                    }
-                )
-                return
-            }
-
-            val horizontal = HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                setPadding(0, dp(15), 0, dp(15))
-            }
-
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.TOP
-            }
-
-            filtered.forEachIndexed { index, item ->
-                val color = if (!sticky) {
-                    paper
-                } else {
-                    when (index % 4) {
-                        0 -> Color.rgb(255, 242, 190)
-                        1 -> Color.rgb(230, 239, 215)
-                        2 -> Color.rgb(246, 226, 218)
-                        else -> Color.rgb(232, 231, 245)
-                    }
-                }
-
-                val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(17), dp(20), dp(17), dp(17))
-                    background = rounded(color, if (sticky) 5 else 8)
-                    elevation = dp(3).toFloat()
-
-                    setOnClickListener {
-                        currentMode = 0
-                        showScreen()
-                        buildDiary(content, item)
-                    }
-                }
-
-                card.addView(
-                    TextView(this).apply {
-                        text = "${formatDateWithWeekday(item.date)} · ${item.mood}"
-                        textSize = 11f
-                        setTextColor(accent)
-                    }
-                )
-
-                card.addView(
-                    TextView(this).apply {
-                        text = item.title.ifBlank { "제목 없는 일기" }
-                        textSize = if (sticky) 16f else 19f
-                        typeface = Typeface.create("serif", Typeface.BOLD)
-                        setTextColor(ink)
-                        setPadding(0, dp(13), 0, dp(12))
-                        maxLines = 2
-                    }
-                )
-
-                card.addView(
-                    TextView(this).apply {
-                        text = item.body.ifBlank { "내용 없음" }
-                        textSize = 13f
-                        setTextColor(ink)
-                        maxLines = if (sticky) 7 else 12
-                        setLineSpacing(dp(3).toFloat(), 1f)
-                    }
-                )
-
-                card.addView(
-                    TextView(this).apply {
-                        text = "기록 열기  →"
-                        textSize = 12f
-                        setTextColor(accent)
-                        setPadding(0, dp(15), 0, 0)
-                    }
-                )
-
-                row.addView(
-                    card,
-                    LinearLayout.LayoutParams(
-                        dp(if (sticky) 155 else 245),
-                        dp(if (sticky) 230 else 340)
-                    ).apply {
-                        setMargins(dp(5), dp(5), dp(12), dp(10))
-                    }
-                )
-            }
-
-            horizontal.addView(row)
-            cardsArea.addView(horizontal, LinearLayout.LayoutParams(-1, -2))
-        }
-
-        renderFilteredCards(searchQuery)
-
-        searchBox.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(
-                s: CharSequence?,
-                start: Int,
-                count: Int,
-                after: Int
-            ) {
-            }
-
-            override fun onTextChanged(
-                s: CharSequence?,
-                start: Int,
-                before: Int,
-                count: Int
-            ) {
-                searchQuery = s?.toString() ?: ""
-                renderFilteredCards(searchQuery)
-            }
-
-            override fun afterTextChanged(s: Editable?) {
-            }
-        })
-    }
-
-    private fun buildPhotoAlbum(target: LinearLayout) {
-        target.removeAllViews()
-
-        target.addView(
-            TextView(this).apply {
-                text = "나의 사진첩"
-                textSize = 23f
-                typeface = Typeface.create("serif", Typeface.BOLD)
-                setTextColor(ink)
-                setPadding(dp(5), dp(12), dp(5), dp(6))
-            }
-        )
-
-        target.addView(
-            TextView(this).apply {
-                text = "소중한 순간을 사진으로 보관하세요."
-                textSize = 13f
-                setTextColor(Color.GRAY)
-                setPadding(dp(5), 0, dp(5), dp(18))
-            }
-        )
-
-        target.addView(
-            TextView(this).apply {
-                text = "▶  나의 동영상첩 열기"
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setTextColor(ink)
-                setPadding(dp(12), dp(14), dp(12), dp(14))
-                background = softSilver(10)
-                elevation = dp(3).toFloat()
-                setOnClickListener {
-                    try {
-                        startActivity(
-                            Intent(
-                                this@MainActivity,
-                                Class.forName(
-                                    "com.supermenpark.dayflowdiary.VideoGalleryActivity"
-                                )
-                            )
-                        )
-                    } catch (_: Exception) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "동영상첩을 열 수 없습니다.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            },
-            LinearLayout.LayoutParams(-1, -2).apply {
-                setMargins(0, 0, 0, dp(10))
-            }
-        )
-
-        target.addView(
-            TextView(this).apply {
-                text = "+ 휴대폰에서 사진 가져오기"
-                textSize = 15f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setPadding(dp(12), dp(15), dp(12), dp(15))
-                background = metallicOlive(12)
-                elevation = dp(4).toFloat()
-                setOnClickListener { openPhotoPicker() }
-            },
-            LinearLayout.LayoutParams(-1, -2).apply {
-                setMargins(0, 0, 0, dp(18))
-            }
-        )
-
-        if (photoUris.isEmpty()) {
-            target.addView(
-                TextView(this).apply {
-                    text = "\n\n📷\n\n아직 보관한 사진이 없습니다.\n위 버튼을 눌러 첫 사진을 추가해 보세요."
-                    textSize = 15f
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.GRAY)
-                    setPadding(dp(12), dp(35), dp(12), dp(35))
-                    background = softSilver(12)
-                },
-                LinearLayout.LayoutParams(-1, dp(250))
-            )
-            return
-        }
-
-        val allSelected =
-            photoUris.isNotEmpty() &&
-                selectedPhotoUris.size == photoUris.size
-
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        bar.addView(
-            TextView(this).apply {
-                text = if (selectedPhotoUris.isEmpty()) {
-                    "사진을 길게 눌러 여러 장을 선택하세요."
-                } else {
-                    "${selectedPhotoUris.size}장 선택됨"
-                }
-                textSize = 12f
-                setTextColor(Color.GRAY)
-            },
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        if (selectedPhotoUris.isNotEmpty()) {
-            bar.addView(
-                TextView(this).apply {
-                    text = if (allSelected) "선택 해제" else "전체 선택"
-                    textSize = 12f
-                    gravity = Gravity.CENTER
-                    setTextColor(ink)
-                    setPadding(dp(11), dp(9), dp(11), dp(9))
-                    background = softSilver(9)
-                    elevation = dp(2).toFloat()
-                    setOnClickListener {
-                        if (allSelected) {
-                            selectedPhotoUris.clear()
-                        } else {
-                            selectedPhotoUris.clear()
-                            selectedPhotoUris.addAll(photoUris)
-                        }
-                        showScreen()
-                    }
-                },
-                LinearLayout.LayoutParams(-2, -2).apply {
-                    setMargins(0, 0, dp(6), 0)
-                }
-            )
-        }
-
-        bar.addView(
-            TextView(this).apply {
-                text = "선택 삭제"
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setPadding(dp(13), dp(9), dp(13), dp(9))
-                background = metallicOlive(9)
-                elevation = dp(3).toFloat()
-
-                visibility = if (selectedPhotoUris.isEmpty()) {
-                    View.GONE
-                } else {
-                    View.VISIBLE
-                }
-
-                setOnClickListener {
-                    if (selectedPhotoUris.isEmpty()) {
-                        return@setOnClickListener
-                    }
-
-                    AlertDialog.Builder(this@MainActivity)
-                        .setMessage("${selectedPhotoUris.size}장의 사진을 삭제할까요?")
-                        .setNegativeButton("취소", null)
-                        .setPositiveButton("삭제") { _, _ ->
-                            selectedPhotoUris.toList().forEach {
-                                deleteStoredPhoto(it)
-                                photoUris.remove(it)
-                            }
-
-                            selectedPhotoUris.clear()
-                            savePhotos()
-                            showScreen()
-
-                            Toast.makeText(
-                                this@MainActivity,
-                                "선택한 사진을 삭제했습니다.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                        .show()
-                }
-            }
-        )
-
-        target.addView(bar)
-
-        val grid = android.widget.GridLayout(this).apply {
-            columnCount = 3
-            alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
-            useDefaultMargins = false
-        }
-
-        photoUris.forEach { value ->
-            val isSelected = selectedPhotoUris.contains(value)
-
-            val frame = FrameLayout(this).apply {
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(255, 253, 246))
-                    cornerRadius = dp(10).toFloat()
-                    setStroke(dp(1), Color.rgb(216, 209, 194))
-                }
-                elevation = dp(3).toFloat()
-                setPadding(dp(5), dp(5), dp(5), dp(5))
-            }
-
-            val image = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(244, 240, 229))
-                    cornerRadius = dp(6).toFloat()
-                }
-                clipToOutline = true
-
-                try {
-                    setImageBitmap(loadCorrectedPhoto(value, 900))
-                } catch (_: Exception) {
-                    setBackgroundColor(Color.LTGRAY)
-                }
-
-                setOnClickListener {
-                    if (selectedPhotoUris.isNotEmpty()) {
-                        togglePhotoSelection(value)
-                    } else {
-                        showPhoto(value)
-                    }
-                }
-
-                setOnLongClickListener {
-                    togglePhotoSelection(value)
-                    true
-                }
-            }
-
-            frame.addView(
-                image,
-                FrameLayout.LayoutParams(-1, -1)
-            )
-
-            if (isSelected) {
-                frame.foreground = ColorDrawable(0x55000000)
-                frame.addView(
-                    TextView(this).apply {
-                        text = "✓"
-                        textSize = 13f
-                        setTextColor(Color.WHITE)
-                        gravity = Gravity.CENTER
-                        background = GradientDrawable().apply {
-                            setColor(accent)
-                            shape = GradientDrawable.OVAL
-                        }
-                    },
-                    FrameLayout.LayoutParams(
-                        dp(22),
-                        dp(22),
-                        Gravity.TOP or Gravity.END
-                    ).apply {
-                        setMargins(0, dp(4), dp(4), 0)
-                    }
-                )
-            }
-
-            val gridParams = android.widget.GridLayout.LayoutParams()
-            gridParams.width = 0
-            gridParams.height = dp(125)
-            gridParams.columnSpec = android.widget.GridLayout.spec(
-                android.widget.GridLayout.UNDEFINED,
-                1f
-            )
-            gridParams.setMargins(dp(4), dp(4), dp(4), dp(4))
-
-            grid.addView(frame, gridParams)
-        }
-
-        target.addView(grid)
-    }
-
-    private fun openPhotoPicker() {
-        try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(
-                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "image/*"
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                    addFlags(
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                    )
-                },
-                PHOTO_PICK_REQUEST
-            )
-        } catch (_: Exception) {
-            Toast.makeText(
-                this,
-                "사진 선택 기능을 열 수 없습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    private fun publicDiaryDir(): File {
-        val docsDir =
-            Environment.getExternalStoragePublicDirectory(
-                Environment.DIRECTORY_DOCUMENTS
-            )
-        return File(docsDir, "DAYFLOW-Diary").apply {
-            if (!exists()) mkdirs()
-        }
-    }
-
-    private fun publicDiaryEntriesFile(): File {
-        return File(publicDiaryDir(), "entries.json")
-    }
-
-    private fun publicPhotoDir(): File {
-        val picturesDir =
-            Environment.getExternalStoragePublicDirectory(
-                Environment.DIRECTORY_PICTURES
-            )
-        return File(picturesDir, "DAYFLOW-Diary").apply {
-            if (!exists()) mkdirs()
-        }
-    }
-
-    private fun isImageFile(file: File): Boolean {
-        if (!file.isFile || file.length() <= 0L) return false
-        val name = file.name.lowercase(Locale.ROOT)
-        return name.endsWith(".jpg") ||
-            name.endsWith(".jpeg") ||
-            name.endsWith(".png") ||
-            name.endsWith(".webp") ||
-            name.endsWith(".gif")
-    }
-
-    private fun promptReinstallRecovery() {
-        AlertDialog.Builder(this)
-            .setTitle("이전 일기 기록 복원")
-            .setMessage(
-                "이전에 작성한 일기 백업 파일(Documents/DAYFLOW-Diary/entries.json)이 기기에 남아 있습니다.\n\n" +
-                    "안드로이드 보안 정책상 재설치 직후에는 기존 파일을 한 번 선택해 주셔야 일기가 바로 복원됩니다."
-            )
-            .setNegativeButton("나중에", null)
-            .setPositiveButton("이전 일기 불러오기") { _, _ ->
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    putExtra(
-                        Intent.EXTRA_MIME_TYPES,
-                        arrayOf("application/json", "text/plain", "application/zip")
-                    )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        val initialUri = Uri.parse(
-                            "content://com.android.externalstorage.documents/document/primary%3ADocuments%2FDAYFLOW-Diary"
-                        )
-                        putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
-                    }
-                }
-                @Suppress("DEPRECATION")
-                startActivityForResult(intent, REINSTALL_RECOVER_REQUEST)
-            }
-            .show()
-    }
-
-    private fun recoverEntriesFromDocumentUri(uri: Uri) {
-        try {
-            val fileName = uri.lastPathSegment?.lowercase(Locale.ROOT) ?: ""
-            if (fileName.endsWith(".zip")) {
-                restoreDiaryBackup(uri)
-                return
-            }
-
-            val raw = contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
-                ?: return
-
-            val trimmed = raw.trim()
-            val jsonArrayStr = if (trimmed.startsWith("{")) {
-                JSONObject(trimmed).optJSONArray("entries")?.toString() ?: "[]"
-            } else {
-                trimmed
-            }
-
-            parseEntriesJson(jsonArrayStr)
-            persistEntries()
-            showScreen()
-
-            Toast.makeText(
-                this,
-                "기존 일기 ${entries.size}개를 복원했습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
-        } catch (_: Exception) {
-            Toast.makeText(
-                this,
-                "선택한 파일에서 일기를 불러오지 못했습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    @Deprecated("Deprecated in Android")
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?
-    ) {
-        super.onActivityResult(requestCode, resultCode, data)
-
-        if (requestCode == AUTH_REQUEST) {
-            if (resultCode == RESULT_OK) {
-                openApp()
-            } else {
-                showLockScreen("인증이 취소되었습니다.")
-            }
-            return
-        }
-
-        if (resultCode != RESULT_OK || data == null) return
-
-        when (requestCode) {
-            BACKUP_CREATE_REQUEST -> {
-                data.data?.let { createDiaryBackup(it) }
-                return
-            }
-
-            BACKUP_RESTORE_REQUEST -> {
-                data.data?.let { restoreDiaryBackup(it) }
-                return
-            }
-
-            REINSTALL_RECOVER_REQUEST -> {
-                data.data?.let { recoverEntriesFromDocumentUri(it) }
-                return
-            }
-
-            PHOTO_PICK_REQUEST -> Unit
-            else -> return
-        }
-
-        val picked = mutableListOf<Uri>()
-
-        data.clipData?.let { clip ->
-            for (i in 0 until clip.itemCount) {
-                picked.add(clip.getItemAt(i).uri)
-            }
-        }
-
-        if (picked.isEmpty()) {
-            data.data?.let { picked.add(it) }
-        }
-
-        var added = 0
-        val folder = publicPhotoDir()
-
-        picked.forEach { photoUri ->
-            try {
-                val extension = when (
-                    contentResolver.getType(photoUri)?.lowercase(Locale.ROOT)
-                ) {
-                    "image/png" -> ".png"
-                    "image/webp" -> ".webp"
-                    "image/gif" -> ".gif"
-                    else -> ".jpg"
-                }
-
-                val destination = File(
-                    folder,
-                    "photo_${System.currentTimeMillis()}_${Random.nextInt(100000)}$extension"
-                )
-
-                val copied = contentResolver.openInputStream(photoUri)?.use { input ->
-                    destination.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                    true
-                } ?: false
-
-                if (copied && destination.exists() && destination.length() > 0L) {
-                    val saved = Uri.fromFile(destination).toString()
-                    if (!photoUris.contains(saved)) {
-                        photoUris.add(0, saved)
-                        added++
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-
-        selectedPhotoUris.clear()
-        savePhotos()
-        showScreen()
-
-        Toast.makeText(
-            this,
-            "${added}장의 사진을 앱에 보관했습니다.",
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-
-    private fun togglePhotoSelection(value: String) {
-        if (selectedPhotoUris.contains(value)) {
-            selectedPhotoUris.remove(value)
-        } else {
-            selectedPhotoUris.add(value)
-        }
-        showScreen()
-    }
-
-    private fun deleteStoredPhoto(value: String) {
-        try {
-            val uri = Uri.parse(value)
-            if (uri.scheme == "file") {
-                uri.path?.let { path ->
-                    val file = File(path)
-                    if (file.exists()) file.delete()
-                }
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun loadCorrectedPhoto(
-        value: String,
-        maxSide: Int
-    ): Bitmap? {
-        val path = Uri.parse(value).path ?: return null
-
-        val bounds = BitmapFactory.Options().apply {
-            inJustDecodeBounds = true
-        }
-
-        BitmapFactory.decodeFile(path, bounds)
-
-        var sample = 1
-
-        while (
-            bounds.outWidth / sample > maxSide * 2 ||
-            bounds.outHeight / sample > maxSide * 2
-        ) {
-            sample *= 2
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            val st = e.stackTrace.take(8).joinToString("\n")
+            getSharedPreferences("crash", MODE_PRIVATE).edit()
+                .putString("msg", e.toString() + "\n" + st).apply()
+            android.os.Process.killProcess(android.os.Process.myPid())
         }
 
-        val bitmap = BitmapFactory.decodeFile(
-            path,
-            BitmapFactory.Options().apply {
-                inSampleSize = sample.coerceAtLeast(1)
-            }
-        ) ?: return null
+        Fortune.load(this)
 
-        val orientation = try {
-            ExifInterface(path).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL
-            )
-        } catch (_: Exception) {
-            ExifInterface.ORIENTATION_NORMAL
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
         }
-
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90,
-            ExifInterface.ORIENTATION_TRANSPOSE -> 90f
-
-            ExifInterface.ORIENTATION_ROTATE_180,
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> 180f
-
-            ExifInterface.ORIENTATION_ROTATE_270,
-            ExifInterface.ORIENTATION_TRANSVERSE -> 270f
-
-            else -> 0f
-        }
-
-        if (degrees == 0f) return bitmap
-
-        val matrix = Matrix()
-        matrix.postRotate(degrees)
-
-        val rotated = Bitmap.createBitmap(
-            bitmap,
-            0,
-            0,
-            bitmap.width,
-            bitmap.height,
-            matrix,
-            true
-        )
-
-        if (rotated !== bitmap) bitmap.recycle()
-        return rotated
-    }
-
-    private fun showPhoto(value: String) {
-        val image = ImageView(this).apply {
-            setImageBitmap(loadCorrectedPhoto(value, 1800))
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            setBackgroundColor(Color.BLACK)
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("사진")
-            .setView(image)
-            .setPositiveButton("닫기", null)
-            .setNegativeButton("사진 삭제") { _, _ ->
-                deleteStoredPhoto(value)
-                photoUris.remove(value)
-                selectedPhotoUris.remove(value)
-                savePhotos()
-                showScreen()
-
-                Toast.makeText(
-                    this@MainActivity,
-                    "사진을 사진첩에서 삭제했습니다.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-            .show()
-    }
-
-    private fun loadPhotos() {
-        photoUris.clear()
-        try {
-            val data = JSONArray(prefs.getString("photos", "[]"))
-            for (i in 0 until data.length()) {
-                val uriStr = data.getString(i)
-                val path = Uri.parse(uriStr).path
-                if (path != null &&
-                    File(path).exists() &&
-                    !photoUris.contains(uriStr)
-                ) {
-                    photoUris.add(uriStr)
-                }
-            }
-        } catch (_: Exception) {
-            photoUris.clear()
-        }
-
-        try {
-            val diskFiles = publicPhotoDir().listFiles()
-                ?.filter { isImageFile(it) }
-                ?.sortedByDescending { it.lastModified() }
-                ?: emptyList()
-
-            diskFiles.forEach { file ->
-                val uriStr = Uri.fromFile(file).toString()
-                if (!photoUris.contains(uriStr)) {
-                    photoUris.add(uriStr)
-                }
-            }
-        } catch (_: Exception) {
-        }
-
-        savePhotos()
-    }
-
-    private fun savePhotos() {
-        val array = JSONArray()
-        photoUris.forEach { array.put(it) }
-
-        prefs.edit()
-            .putString("photos", array.toString())
-            .apply()
-    }
-
-    private fun parseEntriesJson(raw: String) {
-        entries.clear()
-        val data = JSONArray(raw)
-        for (i in 0 until data.length()) {
-            val item = data.getJSONObject(i)
-            entries.add(
-                DiaryEntry(
-                    item.optLong("id"),
-                    item.optString("date"),
-                    item.optString("title"),
-                    item.optString("body"),
-                    item.optString("mood", "차분함")
-                )
-            )
-        }
-        entries.sortByDescending { it.id }
-    }
-
-    private fun writeEntriesToPublicStorage(jsonStr: String) {
-        try {
-            val targetFile = publicDiaryEntriesFile()
-            if (!targetFile.exists() || targetFile.canWrite()) {
-                targetFile.writeText(jsonStr, Charsets.UTF_8)
-            }
-        } catch (_: Exception) {
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                val relPath = "${Environment.DIRECTORY_DOCUMENTS}/DAYFLOW-Diary/"
-                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val projection = arrayOf(MediaStore.Files.FileColumns._ID)
-                val selection =
-                    "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ? AND " +
-                        "${MediaStore.Files.FileColumns.RELATIVE_PATH} = ?"
-                val selectionArgs = arrayOf("entries_backup.json", relPath)
-
-                var existingUri: Uri? = null
-                contentResolver.query(
-                    collection,
-                    projection,
-                    selection,
-                    selectionArgs,
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val id = cursor.getLong(0)
-                        existingUri = Uri.withAppendedPath(collection, id.toString())
-                    }
-                }
-
-                val targetUri = existingUri ?: contentResolver.insert(
-                    collection,
-                    ContentValues().apply {
-                        put(MediaStore.Files.FileColumns.DISPLAY_NAME, "entries_backup.json")
-                        put(MediaStore.Files.FileColumns.MIME_TYPE, "application/json")
-                        put(MediaStore.Files.FileColumns.RELATIVE_PATH, relPath)
-                    }
-                )
-
-                targetUri?.let { uri ->
-                    contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                        out.write(jsonStr.toByteArray(Charsets.UTF_8))
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    private fun readEntriesFromPublicStorage(): String? {
-        try {
-            val backupFile = publicDiaryEntriesFile()
-            if (backupFile.exists() && backupFile.canRead() && backupFile.length() > 0L) {
-                return backupFile.readText(Charsets.UTF_8)
-            }
-        } catch (_: Exception) {
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                val relPath = "${Environment.DIRECTORY_DOCUMENTS}/DAYFLOW-Diary/"
-                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val projection = arrayOf(MediaStore.Files.FileColumns._ID)
-                val selection =
-                    "${MediaStore.Files.FileColumns.DISPLAY_NAME} IN (?, ?) AND " +
-                        "${MediaStore.Files.FileColumns.RELATIVE_PATH} = ?"
-                val selectionArgs = arrayOf("entries_backup.json", "entries.json", relPath)
-
-                contentResolver.query(
-                    collection,
-                    projection,
-                    selection,
-                    selectionArgs,
-                    "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val id = cursor.getLong(0)
-                        val uri = Uri.withAppendedPath(collection, id.toString())
-                        return contentResolver.openInputStream(uri)
-                            ?.bufferedReader(Charsets.UTF_8)
-                            ?.use { it.readText() }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-
-        return null
-    }
-
-    private fun loadEntries() {
-        entries.clear()
-
-        try {
-            val savedRaw = prefs.getString("entries", "[]") ?: "[]"
-            parseEntriesJson(savedRaw)
-        } catch (_: Exception) {
-            entries.clear()
-        }
-
-        if (entries.isEmpty()) {
-            val publicRaw = readEntriesFromPublicStorage()
-            if (!publicRaw.isNullOrBlank()) {
-                try {
-                    parseEntriesJson(publicRaw)
-                    if (entries.isNotEmpty()) {
-                        persistEntries()
-                        return
-                    }
-                } catch (_: Exception) {
-                }
-            }
-
-            val legacyFile = publicDiaryEntriesFile()
-            val hasOldFolder = publicDiaryDir().exists() || legacyFile.exists()
-            if (hasOldFolder) {
-                needsReinstallRecoveryPrompt = true
-            }
-        } else {
-            persistEntries()
-        }
-    }
-
-    private fun persistEntries() {
-        val data = JSONArray()
-
-        entries.forEach { item ->
-            data.put(
-                JSONObject().apply {
-                    put("id", item.id)
-                    put("date", item.date)
-                    put("title", item.title)
-                    put("body", item.body)
-                    put("mood", item.mood)
-                }
-            )
-        }
-
-        val jsonStr = data.toString()
-
-        prefs.edit()
-            .putString("entries", jsonStr)
-            .apply()
-
-        writeEntriesToPublicStorage(jsonStr)
-    }
-
-    private fun hasLocationPermission(): Boolean {
-        val coarse = checkSelfPermission(
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        val fine = checkSelfPermission(
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        return coarse || fine
-    }
-
-    private fun refreshLocationWeather() {
-        if (!::diaryWeatherText.isInitialized) return
-
-        if (!hasLocationPermission()) {
-            diaryWeatherText.text = "📍 위치 권한을 허용해 주세요"
-
-            requestPermissions(
-                arrayOf(
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                    Manifest.permission.ACCESS_FINE_LOCATION
-                ),
-                LOCATION_PERMISSION_REQUEST
-            )
-            return
-        }
-
-        diaryWeatherText.text = "📍 지역 확인 중 · 날씨 확인 중"
-
-        Thread {
-            try {
-                val manager =
-                    getSystemService(LOCATION_SERVICE) as LocationManager
-
-                val providers = manager.getProviders(true)
-                var bestLocation: Location? = null
-
-                for (provider in providers) {
-                    try {
-                        val candidate = manager.getLastKnownLocation(provider)
-                        val currentBest = bestLocation
-
-                        if (candidate != null &&
-                            (currentBest == null ||
-                                candidate.time > currentBest.time)
-                        ) {
-                            bestLocation = candidate
-                        }
-                    } catch (_: SecurityException) {
-                    }
-                }
-
-                val previous = bestLocation
-
-                if (previous != null) {
-                    loadWeatherAndAddress(previous)
-                }
-
-                requestFreshLocation(manager)
-
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed &&
-                        ::diaryWeatherText.isInitialized &&
-                        previous == null
-                    ) {
-                        diaryWeatherText.text = "📍 현재 위치 확인 중..."
-                    }
-                }
-
-            } catch (_: Exception) {
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed &&
-                        ::diaryWeatherText.isInitialized
-                    ) {
-                        diaryWeatherText.text =
-                            "📍 위치를 확인할 수 없습니다."
-                    }
-                }
-            }
-        }.start()
-    }
-
-    private fun requestFreshLocation(manager: LocationManager) {
-        try {
-            if (!hasLocationPermission()) return
-
-            removeWeatherLocationUpdates()
-
-            val providers = manager.getProviders(true)
-
-            val provider = when {
-                providers.contains(LocationManager.NETWORK_PROVIDER) ->
-                    LocationManager.NETWORK_PROVIDER
-
-                providers.contains(LocationManager.GPS_PROVIDER) ->
-                    LocationManager.GPS_PROVIDER
-
-                else -> null
-            } ?: return
-
-            val listener = object : LocationListener {
-
-                override fun onLocationChanged(location: Location) {
-                    try {
-                        manager.removeUpdates(this)
-                    } catch (_: Exception) {
-                    }
-
-                    weatherLocationListener = null
-                    loadWeatherAndAddress(location)
-                }
-
-                @Deprecated("Deprecated")
-                override fun onStatusChanged(
-                    provider: String?,
-                    status: Int,
-                    extras: Bundle?
-                ) {
-                }
-
-                override fun onProviderEnabled(provider: String) {
-                }
-
-                override fun onProviderDisabled(provider: String) {
-                }
-            }
-
-            weatherLocationListener = listener
-
-            manager.requestLocationUpdates(
-                provider,
-                1000L,
-                0f,
-                listener,
-                Looper.getMainLooper()
-            )
-
-        } catch (_: SecurityException) {
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun removeWeatherLocationUpdates() {
-        try {
-            val listener = weatherLocationListener ?: return
-            val manager =
-                getSystemService(LOCATION_SERVICE) as LocationManager
-
-            manager.removeUpdates(listener)
-            weatherLocationListener = null
-
-        } catch (_: Exception) {
-            weatherLocationListener = null
-        }
-    }
-
-    private fun loadWeatherAndAddress(location: Location) {
-        Thread {
-            var area = "현재 위치"
-            var weather = "날씨 확인 실패"
-
-            try {
-                if (Geocoder.isPresent()) {
-                    val geocoder = Geocoder(this, Locale.KOREAN)
-
-                    @Suppress("DEPRECATION")
-                    val addresses = geocoder.getFromLocation(
-                        location.latitude,
-                        location.longitude,
-                        1
-                    )
-
-                    if (!addresses.isNullOrEmpty()) {
-                        val address = addresses[0]
-
-                        area = address.subLocality
-                            ?: address.locality
-                            ?: address.subAdminArea
-                            ?: address.adminArea
-                            ?: "현재 위치"
-                    }
-                }
-            } catch (_: Exception) {
-            }
-
-            var connection: HttpURLConnection? = null
-
-            try {
-                val url = URL(
-                    "https://api.open-meteo.com/v1/forecast" +
-                        "?latitude=${location.latitude}" +
-                        "&longitude=${location.longitude}" +
-                        "&current=temperature_2m,weather_code" +
-                        "&timezone=auto"
-                )
-
-                connection = url.openConnection() as HttpURLConnection
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
-                connection.requestMethod = "GET"
-                connection.connect()
-
-                val response = connection.inputStream
-                    .bufferedReader()
-                    .use { it.readText() }
-
-                val json = JSONObject(response)
-                val current = json.getJSONObject("current")
-
-                val temperature = current.getDouble("temperature_2m")
-                val code = current.getInt("weather_code")
-
-                val description = when (code) {
-                    0 -> "맑음"
-                    1 -> "대체로 맑음"
-                    2 -> "구름 조금"
-                    3 -> "흐림"
-                    45, 48 -> "안개"
-                    51, 53, 55 -> "이슬비"
-                    56, 57 -> "어는 이슬비"
-                    61, 63, 65 -> "비"
-                    66, 67 -> "어는 비"
-                    71, 73, 75 -> "눈"
-                    77 -> "싸락눈"
-                    80, 81, 82 -> "소나기"
-                    85, 86 -> "눈 소나기"
-                    95, 96, 99 -> "뇌우"
-                    else -> "날씨 정보"
-                }
 
-                weather = "$description ${temperature.toInt()}°C"
+        resetToday()
 
-            } catch (_: Exception) {
-                weather = "날씨 확인 실패"
-            } finally {
-                connection?.disconnect()
-            }
+        pages = FrameLayout(this)
 
-            val result = "📍 $area · $weather"
+        val outer = LinearLayout(this)
+        outer.orientation = LinearLayout.VERTICAL
+        outer.background = softGradient(0, "#F6F3EC", "#E3E7EE")
+        outer.addView(pages, LinearLayout.LayoutParams(-1, -1))
+        setContentView(outer)
 
+        ready = true
+        show(0)
+        WidgetProvider.refresh(this)
+        Weather.refresh(this) {
             runOnUiThread {
-                if (!isFinishing && !isDestroyed &&
-                    ::diaryWeatherText.isInitialized
-                ) {
-                    diaryWeatherText.text = result
-                }
+                if (cur == 0 && !isFinishing) show(0)
             }
-        }.start()
-    }
-
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
-    }
-
-    private fun rounded(color: Int, radiusDp: Int): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radiusDp).toFloat()
         }
     }
 
-    private fun metallicOlive(radiusDp: Int): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                Color.rgb(126, 122, 88),
-                accent
-            )
-        ).apply {
-            cornerRadius = dp(radiusDp).toFloat()
-        }
-    }
+    private fun drawMonth() {
+        if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
+        monthTitle.text = year.toString() + "년 " + month + "월"
+        gridBox.removeAllViews()
 
-    private fun softSilver(radiusDp: Int): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                Color.rgb(248, 246, 240),
-                Color.rgb(232, 228, 218)
-            )
-        ).apply {
-            cornerRadius = dp(radiusDp).toFloat()
-        }
-    }
+        val first = Calendar.getInstance()
+        first.set(year, month - 1, 1, 12, 0, 0)
+        val startOffset = first.get(Calendar.DAY_OF_WEEK) - 1
+        val daysInMonth = first.getActualMaximum(Calendar.DAY_OF_MONTH)
 
-    private fun today(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-    }
+        val today = Calendar.getInstance()
+        val ty = today.get(Calendar.YEAR)
+        val tm = today.get(Calendar.MONTH) + 1
+        val td = today.get(Calendar.DAY_OF_MONTH)
 
-    private fun diaryStreakMessage(): String {
-        if (entries.isEmpty()) return "오늘 첫 일기를 남겨보세요."
+        todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
 
-        val streak = calcStreak()
-        return if (streak >= 2) {
-            "🔥 ${streak}일 연속 기록 중 · 총 ${entries.size}개"
-        } else {
-            "총 ${entries.size}개의 기록이 쌓였어요."
-        }
-    }
+        var day = 1 - startOffset
+        while (day <= daysInMonth) {
+            val weekRow = LinearLayout(this)
+            weekRow.orientation = LinearLayout.HORIZONTAL
+            for (col in 0..6) {
+                val cell = LinearLayout(this)
+                cell.orientation = LinearLayout.VERTICAL
+                cell.gravity = Gravity.CENTER_HORIZONTAL
+                cell.setPadding(0, dp(6), 0, dp(6))
+                if (day in 1..daysInMonth) {
+                    val d = day
+                    val holiday = CalData.holidayOf(year, month, d)
+                    val isToday = year == ty && month == tm && d == td
+                    var color = "#222222"
+                    if (col == 0 || holiday != null) color = "#E53935"
+                    else if (col == 6) color = "#1976D2"
+                    if (isToday) color = "#1F3A68"
 
-    private fun showBackupRestoreDialog() {
-        AlertDialog.Builder(this)
-            .setTitle("데이터 백업 · 복원")
-            .setItems(
-                arrayOf(
-                    "백업 파일 내보내기 (ZIP)",
-                    "백업 파일 가져오기 (ZIP)"
-                )
-            ) { _, which ->
-                when (which) {
-                    0 -> {
-                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "application/zip"
-                            putExtra(
-                                Intent.EXTRA_TITLE,
-                                "dayflow_diary_backup_${today()}.zip"
-                            )
-                        }
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, BACKUP_CREATE_REQUEST)
-                    }
+                    val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
+                    val dot = if (hasEvent) "●" else " "
+                    val pin = if (Extra.ddayGet(this, year, month, d) != null) "📌" else ""
+                    val wcolor = if (isToday) "#1F3A68" else "#1976D2"
+                    val scolor = if (isToday) "#1F3A68" else "#7A5AE0"
 
-                    1 -> {
-                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "application/zip"
-                        }
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, BACKUP_RESTORE_REQUEST)
+                    cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
+                    cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
+                    cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
+
+                    if (isToday) cell.background = engraved(0, 10)
+                    cell.setOnClickListener {
+                        openNestedDay(year, month, d, null, null)
                     }
                 }
+                weekRow.addView(cell, wrap())
+                day += 1
             }
-            .show()
-    }
-
-    private fun createDiaryBackup(uri: Uri) {
-        try {
-            contentResolver.openOutputStream(uri)?.use { out ->
-                ZipOutputStream(out).use { zip ->
-                    val backupJson = JSONObject().apply {
-                        put("entries", JSONArray().apply {
-                            entries.forEach { item ->
-                                put(JSONObject().apply {
-                                    put("id", item.id)
-                                    put("date", item.date)
-                                    put("title", item.title)
-                                    put("body", item.body)
-                                    put("mood", item.mood)
-                                })
-                            }
-                        })
-                        put("photos", JSONArray(photoUris))
-                    }
-
-                    zip.putNextEntry(ZipEntry("backup.json"))
-                    zip.write(backupJson.toString().toByteArray(Charsets.UTF_8))
-                    zip.closeEntry()
-
-                    val photoFolder = publicPhotoDir()
-                    if (photoFolder.exists()) {
-                        photoFolder.listFiles()?.forEach { file ->
-                            if (file.isFile) {
-                                zip.putNextEntry(ZipEntry("photos/${file.name}"))
-                                file.inputStream().use { it.copyTo(zip) }
-                                zip.closeEntry()
-                            }
-                        }
-                    }
-                }
-            }
-
-            Toast.makeText(
-                this,
-                "백업 파일이 저장되었습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
-
-        } catch (_: Exception) {
-            Toast.makeText(
-                this,
-                "백업에 실패했습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
+            gridBox.addView(weekRow)
         }
-    }
-
-    private fun restoreDiaryBackup(uri: Uri) {
-        try {
-            val photoFolder = publicPhotoDir()
-            var restoredJson: String? = null
-
-            contentResolver.openInputStream(uri)?.use { input ->
-                ZipInputStream(input).use { zip ->
-                    var entry = zip.nextEntry
-
-                    while (entry != null) {
-                        if (!entry.isDirectory) {
-                            if (entry.name == "backup.json") {
-                                restoredJson =
-                                    zip.bufferedReader(Charsets.UTF_8).readText()
-
-                            } else if (entry.name.startsWith("photos/")) {
-                                val fileName =
-                                    entry.name.removePrefix("photos/")
-
-                                val dest = File(photoFolder, fileName)
-                                dest.outputStream().use { out ->
-                                    zip.copyTo(out)
-                                }
-                            }
-                        }
-
-                        zip.closeEntry()
-                        entry = zip.nextEntry
-                    }
-                }
-            }
-
-            val jsonStr = restoredJson ?: return
-            val rootJson = JSONObject(jsonStr)
-
-            entries.clear()
-
-            val entryArray =
-                rootJson.optJSONArray("entries") ?: JSONArray()
-
-            for (i in 0 until entryArray.length()) {
-                val obj = entryArray.getJSONObject(i)
-
-                entries.add(
-                    DiaryEntry(
-                        obj.optLong("id"),
-                        obj.optString("date"),
-                        obj.optString("title"),
-                        obj.optString("body"),
-                        obj.optString("mood", "차분함")
-                    )
-                )
-            }
-
-            entries.sortByDescending { it.id }
-            persistEntries()
-
-            photoUris.clear()
-
-            val photoArray =
-                rootJson.optJSONArray("photos") ?: JSONArray()
-
-            for (i in 0 until photoArray.length()) {
-                photoUris.add(photoArray.getString(i))
-            }
-
-            loadPhotos()
-
-            showScreen()
-
-            Toast.makeText(
-                this,
-                "데이터를 복원했습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
-
-        } catch (_: Exception) {
-            Toast.makeText(
-                this,
-                "복원에 실패했습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    private fun showHistory() {
-        if (entries.isEmpty()) {
-            Toast.makeText(
-                this,
-                "저장된 일기 기록이 없습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-
-        val labels = entries.map {
-            "${formatDateWithWeekday(it.date)} [${it.mood}] · " +
-                it.title.ifBlank { "제목 없는 일기" }
-        }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle("전체 기록 보기 (${entries.size}개)")
-            .setItems(labels) { _, which ->
-                val targetEntry = entries[which]
-                currentMode = 0
-                showScreen()
-                buildDiary(content, targetEntry)
-            }
-            .setNegativeButton("닫기", null)
-            .show()
     }
 }
