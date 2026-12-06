@@ -526,11 +526,7 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "이전 데이터를 복구했어요", Toast.LENGTH_LONG).show()
                     recreate()
                 } else {
-                    Toast.makeText(
-                        this,
-                        "복구하지 못했어요. dayflow_backup.json 파일을 골라 주세요",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    showBackupDiagnosis(picked)
                 }
             }
             return
@@ -1522,6 +1518,38 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) {
         }
+    }
+
+    // 고른 파일이 새 앱 형식이 아닐 때, 파일 앞부분을 화면에 보여줌 (캡처해서 보내면 형식을 알 수 있음)
+    private fun showBackupDiagnosis(uri: Uri) {
+        var info = "파일을 읽지 못했어요."
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes != null) {
+                val isZip = bytes.size >= 2 && bytes[0].toInt() == 0x50 && bytes[1].toInt() == 0x4B
+                info = if (isZip) {
+                    "압축(ZIP) 파일이에요.\n크기: ${bytes.size}바이트"
+                } else {
+                    "크기: ${bytes.size}바이트\n\n" + String(bytes, Charsets.UTF_8).take(600)
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        val name = uri.lastPathSegment ?: "알 수 없음"
+        val tv = TextView(this)
+        tv.text = "파일 이름: $name\n\n$info"
+        tv.textSize = 12f
+        tv.setTextIsSelectable(true)
+        tv.setPadding(dp(18), dp(12), dp(18), dp(12))
+        val sv = ScrollView(this)
+        sv.addView(tv)
+
+        AlertDialog.Builder(this)
+            .setTitle("새 앱 형식이 아니에요")
+            .setView(sv)
+            .setPositiveButton("확인", null)
+            .show()
     }
 
     private fun isEmbeddedActive(): Boolean {
