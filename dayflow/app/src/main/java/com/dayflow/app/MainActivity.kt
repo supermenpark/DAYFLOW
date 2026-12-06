@@ -515,7 +515,7 @@ class MainActivity : Activity() {
         if (requestCode == REQ_RESTORE) {
             val picked: Uri? = data?.data
             if (resultCode == RESULT_OK && picked != null) {
-                val text = AutoBackup.readFromUri(this, picked)
+                val text = DataMirror.readFromUri(this, picked)
                 if (text != null && applyRestore(text)) {
                     Toast.makeText(this, "이전 데이터를 복구했어요", Toast.LENGTH_LONG).show()
                     recreate()
@@ -1283,18 +1283,24 @@ class MainActivity : Activity() {
                         addPanelItem(panel, "🗑 D-day 모두 지우기") { clearAllDdays() }
                     }
                     "data" -> {
-                        addPanelItem(panel, "📂 백업 파일에서 복구 (재설치 후)") { pickBackupFile() }
-                        addPanelItem(panel, "🛡 지금 자동 백업 저장") {
-                            if (!AutoBackup.isReady(this)) {
+                        addPanelItem(panel, "💾 백업 내보내기") {
+                            if (!DataMirror.isReady(this)) {
                                 Toast.makeText(this, "먼저 이전 데이터 복구 여부를 정해 주세요", Toast.LENGTH_LONG).show()
-                            } else if (AutoBackup.save(this)) {
-                                Toast.makeText(this, "문서/DAYFLOW 폴더에 저장했어요", Toast.LENGTH_SHORT).show()
+                            } else if (DataMirror.save(this)) {
+                                Toast.makeText(this, "문서/DAYFLOW 폴더에 백업했어요", Toast.LENGTH_LONG).show()
                             } else {
-                                Toast.makeText(this, "저장하지 못했어요", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this, "백업하지 못했어요", Toast.LENGTH_SHORT).show()
                             }
                         }
-                        addPanelItem(panel, "💾 백업 내보내기") { keepNested = true; Backup.export(this) }
-                        addPanelItem(panel, "📥 백업 불러오기") { keepNested = true; Backup.import(this) { show(0) } }
+                        addPanelItem(panel, "📥 백업 불러오기 (재설치 후)") {
+                            val text = DataMirror.readLatest(this)
+                            if (text != null && applyRestore(text)) {
+                                Toast.makeText(this, "백업을 불러왔어요", Toast.LENGTH_LONG).show()
+                                recreate()
+                            } else {
+                                pickBackupFile()
+                            }
+                        }
                         addPanelItem(panel, "🖼 홈 배너 사진 선택") {
                             val i = Intent(Intent.ACTION_GET_CONTENT)
                             i.type = "image/*"
@@ -1409,9 +1415,9 @@ class MainActivity : Activity() {
     // ───────── 재설치 후 데이터 복구 ─────────
 
     private fun applyRestore(text: String): Boolean {
-        val n = AutoBackup.restore(this, text)
+        val n = DataMirror.restore(this, text)
         if (n < 0) return false
-        AutoBackup.markReady(this)
+        DataMirror.markReady(this)
         Fortune.load(this)
         rescheduleAlarmsAfterRestore()
         return true
@@ -1419,18 +1425,18 @@ class MainActivity : Activity() {
 
     // 처음 실행할 때 이전 백업이 있으면 자동으로 복구, 못 읽으면 안내창을 띄움
     private fun autoRestoreIfNeeded() {
-        if (AutoBackup.isReady(this)) return
+        if (DataMirror.isReady(this)) return
 
-        val text = AutoBackup.readLatest(this)
+        val text = DataMirror.readLatest(this)
         if (text != null && applyRestore(text)) {
             Toast.makeText(this, "이전 데이터를 자동으로 복구했어요", Toast.LENGTH_LONG).show()
             return
         }
 
-        if (AutoBackup.backupFolderExists()) {
+        if (DataMirror.backupFolderExists()) {
             needRestorePrompt = true
         } else {
-            AutoBackup.markReady(this)
+            DataMirror.markReady(this)
         }
     }
 
@@ -1446,7 +1452,7 @@ class MainActivity : Activity() {
             .setNegativeButton("새로 시작") { _, _ ->
                 AlertDialog.Builder(this)
                     .setMessage("이전 백업이 새 데이터로 덮어써져요. 정말 새로 시작할까요?")
-                    .setPositiveButton("새로 시작") { _, _ -> AutoBackup.markReady(this) }
+                    .setPositiveButton("새로 시작") { _, _ -> DataMirror.markReady(this) }
                     .setNegativeButton("취소", null)
                     .show()
             }
@@ -1522,7 +1528,7 @@ class MainActivity : Activity() {
         leftAt = System.currentTimeMillis()
         // 앱을 나갈 때마다 데이터를 문서/DAYFLOW 폴더에 복사해 둠
         try {
-            AutoBackup.saveIfReady(this)
+            DataMirror.saveIfReady(this)
         } catch (_: Throwable) {
         }
     }
