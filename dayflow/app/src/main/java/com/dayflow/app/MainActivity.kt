@@ -36,7 +36,7 @@ class MainActivity : Activity() {
         private const val REQ_VOICE = 1002
         private const val REQ_RINGTONE = 1003
         private const val REQ_NOTIFICATION = 1004
-        private const val REQ_RESTORE_BACKUP = 1005
+        private const val REQ_RESTORE = 1005
     }
 
     private var year = 0
@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     // 앱을 나갔다 돌아왔을 때 메뉴 상태를 정리하기 위한 값
     private var leftAt = 0L
     private var keepNested = false
+    private var needRestorePrompt = false
 
     private fun dp(v: Int): Int {
         return (v * resources.displayMetrics.density).toInt()
@@ -303,7 +304,6 @@ class MainActivity : Activity() {
 
         Scheduler.saveEvents(this, y, m, d, list)
         Scheduler.saveEvents(this, t.first, t.second, t.third, target)
-        AutoBackup.saveIfReady(this)
         return true
     }
 
@@ -331,7 +331,6 @@ class MainActivity : Activity() {
 
         Scheduler.saveEvents(this, yd.first, yd.second, yd.third, keep)
         Scheduler.saveEvents(this, y, m, d, todayList)
-        AutoBackup.saveIfReady(this)
 
         Toast.makeText(this, "${moved}건을 오늘로 가져왔어요", Toast.LENGTH_SHORT).show()
         WidgetProvider.refresh(this)
@@ -463,7 +462,6 @@ class MainActivity : Activity() {
                     val current = Scheduler.loadEvents(this, y, m, d).toMutableList()
                     current.add(text)
                     Scheduler.saveEvents(this, y, m, d, current)
-                    AutoBackup.saveIfReady(this)
                     WidgetProvider.refresh(this)
                     Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
                     show(0)
@@ -503,7 +501,6 @@ class MainActivity : Activity() {
                     Scheduler.saveEvents(this, y, m, d, list)
                     Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
                 }
-                AutoBackup.saveIfReady(this)
                 WidgetProvider.refresh(this)
                 show(0)
             }
@@ -514,10 +511,27 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         keepNested = true
+
+        if (requestCode == REQ_RESTORE) {
+            val picked: Uri? = data?.data
+            if (resultCode == RESULT_OK && picked != null) {
+                val text = AutoBackup.readFromUri(this, picked)
+                if (text != null && applyRestore(text)) {
+                    Toast.makeText(this, "이전 데이터를 복구했어요", Toast.LENGTH_LONG).show()
+                    recreate()
+                } else {
+                    Toast.makeText(
+                        this,
+                        "복구하지 못했어요. dayflow_backup.json 파일을 골라 주세요",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            return
+        }
         if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
             val u: Uri? = data.data
             if (u != null && BgImage.save(this, u)) {
-                AutoBackup.saveIfReady(this)
                 recreate()
             } else {
                 Toast.makeText(this, "사진을 불러오지 못했어요", Toast.LENGTH_SHORT).show()
@@ -532,7 +546,6 @@ class MainActivity : Activity() {
                 if (alarmMsg != null) {
                     Toast.makeText(this, alarmMsg, Toast.LENGTH_LONG).show()
                 }
-                AutoBackup.saveIfReady(this)
                 WidgetProvider.refresh(this)
                 show(cur)
             }
@@ -545,22 +558,7 @@ class MainActivity : Activity() {
                 data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             }
             AlarmRinger.setUri(this, u)
-            AutoBackup.saveIfReady(this)
             show(cur)
-        }
-        if (requestCode == REQ_RESTORE_BACKUP && resultCode == RESULT_OK && data != null) {
-            val u: Uri? = data.data
-            val raw = if (u != null) AutoBackup.readFromUri(this, u) else null
-            if (raw != null && AutoBackup.restore(this, raw) >= 0) {
-                AutoBackup.markReady(this)
-                Fortune.load(this)
-                WidgetProvider.refresh(this)
-                Toast.makeText(this, "기존 기록을 복구했어요", Toast.LENGTH_SHORT).show()
-                show(0)
-            } else {
-                AutoBackup.markReady(this)
-                Toast.makeText(this, "백업 파일을 읽지 못했어요", Toast.LENGTH_SHORT).show()
-            }
         }
     }
 
@@ -1245,7 +1243,6 @@ class MainActivity : Activity() {
                         addPanelItem(panel, "🔔 알람음 선택 (${AlarmRinger.name(this)})") { pickRingtone() }
                         addPanelItem(panel, "📳 진동: ${if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐"}") {
                             AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
-                            AutoBackup.saveIfReady(this)
                             show(0)
                         }
                         addPanelItem(panel, "⏰ 10초 뒤 알람 테스트") {
@@ -1263,7 +1260,6 @@ class MainActivity : Activity() {
                         if (hasBirth) {
                             addPanelItem(panel, "✕ 생일 지우기") {
                                 Fortune.clearBirth(this)
-                                AutoBackup.saveIfReady(this)
                                 WidgetProvider.refresh(this)
                                 show(0)
                             }
@@ -1273,7 +1269,6 @@ class MainActivity : Activity() {
                                 .setTitle("날씨 지역 선택")
                                 .setItems(Weather.names) { _, which ->
                                     Weather.setCity(this, which)
-                                    AutoBackup.saveIfReady(this)
                                     Weather.refresh(this) {
                                         runOnUiThread { if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0) }
                                     }
@@ -1288,33 +1283,18 @@ class MainActivity : Activity() {
                         addPanelItem(panel, "🗑 D-day 모두 지우기") { clearAllDdays() }
                     }
                     "data" -> {
-                        addPanelItem(panel, "💾 백업 내보내기") {
-                            keepNested = true
-                            AutoBackup.markReady(this)
-                            val ok = AutoBackup.save(this)
-                            Toast.makeText(
-                                this,
-                                if (ok) "문서/DAYFLOW 폴더에 백업했어요" else "백업 저장에 실패했어요",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                        addPanelItem(panel, "📥 백업 불러오기") {
-                            keepNested = true
-                            val raw = AutoBackup.readLatest(this)
-                            if (raw != null && AutoBackup.restore(this, raw) >= 0) {
-                                AutoBackup.markReady(this)
-                                Fortune.load(this)
-                                WidgetProvider.refresh(this)
-                                Toast.makeText(this, "백업을 불러왔어요", Toast.LENGTH_SHORT).show()
-                                show(0)
+                        addPanelItem(panel, "📂 백업 파일에서 복구 (재설치 후)") { pickBackupFile() }
+                        addPanelItem(panel, "🛡 지금 자동 백업 저장") {
+                            if (!AutoBackup.isReady(this)) {
+                                Toast.makeText(this, "먼저 이전 데이터 복구 여부를 정해 주세요", Toast.LENGTH_LONG).show()
+                            } else if (AutoBackup.save(this)) {
+                                Toast.makeText(this, "문서/DAYFLOW 폴더에 저장했어요", Toast.LENGTH_SHORT).show()
                             } else {
-                                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                    addCategory(Intent.CATEGORY_OPENABLE)
-                                    type = "*/*"
-                                }
-                                startActivityForResult(intent, REQ_RESTORE_BACKUP)
+                                Toast.makeText(this, "저장하지 못했어요", Toast.LENGTH_SHORT).show()
                             }
                         }
+                        addPanelItem(panel, "💾 백업 내보내기") { keepNested = true; Backup.export(this) }
+                        addPanelItem(panel, "📥 백업 불러오기") { keepNested = true; Backup.import(this) { show(0) } }
                         addPanelItem(panel, "🖼 홈 배너 사진 선택") {
                             val i = Intent(Intent.ACTION_GET_CONTENT)
                             i.type = "image/*"
@@ -1322,7 +1302,6 @@ class MainActivity : Activity() {
                         }
                         addPanelItem(panel, "↺ 배너 기본값 (매일 랜덤)") {
                             BgImage.clear(this)
-                            AutoBackup.saveIfReady(this)
                             show(0)
                         }
                     }
@@ -1405,7 +1384,6 @@ class MainActivity : Activity() {
                 val old = Scheduler.getMemo(this, y, m, d)
                 val merged = if (old.isBlank()) text else old.trimEnd() + "\n" + text
                 Scheduler.setMemo(this, y, m, d, merged)
-                AutoBackup.saveIfReady(this)
                 Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
                 WidgetProvider.refresh(this)
                 show(0)
@@ -1428,6 +1406,112 @@ class MainActivity : Activity() {
         startActivity(i)
     }
 
+    // ───────── 재설치 후 데이터 복구 ─────────
+
+    private fun applyRestore(text: String): Boolean {
+        val n = AutoBackup.restore(this, text)
+        if (n < 0) return false
+        AutoBackup.markReady(this)
+        Fortune.load(this)
+        rescheduleAlarmsAfterRestore()
+        return true
+    }
+
+    // 처음 실행할 때 이전 백업이 있으면 자동으로 복구, 못 읽으면 안내창을 띄움
+    private fun autoRestoreIfNeeded() {
+        if (AutoBackup.isReady(this)) return
+
+        val text = AutoBackup.readLatest(this)
+        if (text != null && applyRestore(text)) {
+            Toast.makeText(this, "이전 데이터를 자동으로 복구했어요", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        if (AutoBackup.backupFolderExists()) {
+            needRestorePrompt = true
+        } else {
+            AutoBackup.markReady(this)
+        }
+    }
+
+    private fun promptRestore() {
+        AlertDialog.Builder(this)
+            .setTitle("이전 데이터 복구")
+            .setMessage(
+                "이전에 쓰던 일정·메모·D-day 백업 파일이 휴대폰에 남아 있어요.\n\n" +
+                    "재설치 직후에는 안드로이드 보안 때문에 파일을 한 번 직접 골라야 복구돼요."
+            )
+            .setPositiveButton("파일 선택해서 복구") { _, _ -> pickBackupFile() }
+            .setNeutralButton("나중에", null)
+            .setNegativeButton("새로 시작") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("이전 백업이 새 데이터로 덮어써져요. 정말 새로 시작할까요?")
+                    .setPositiveButton("새로 시작") { _, _ -> AutoBackup.markReady(this) }
+                    .setNegativeButton("취소", null)
+                    .show()
+            }
+            .show()
+    }
+
+    private fun pickBackupFile() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        i.addCategory(Intent.CATEGORY_OPENABLE)
+        i.type = "*/*"
+        i.putExtra(
+            Intent.EXTRA_MIME_TYPES,
+            arrayOf("application/json", "text/plain", "application/octet-stream")
+        )
+        if (Build.VERSION.SDK_INT >= 26) {
+            i.putExtra(
+                "android.provider.extra.INITIAL_URI",
+                Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments%2FDAYFLOW")
+            )
+        }
+        try {
+            startActivityForResult(i, REQ_RESTORE)
+        } catch (_: Exception) {
+            Toast.makeText(this, "파일 선택 화면을 열 수 없어요", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // 재설치하면 예약된 알림이 사라지므로, 복구한 일정의 알림을 다시 예약
+    private fun rescheduleAlarmsAfterRestore() {
+        try {
+            val now = System.currentTimeMillis()
+            for (i in 0..400) {
+                val day = Calendar.getInstance()
+                day.add(Calendar.DAY_OF_MONTH, i)
+                val y = day.get(Calendar.YEAR)
+                val m = day.get(Calendar.MONTH) + 1
+                val d = day.get(Calendar.DAY_OF_MONTH)
+
+                for (raw in Scheduler.loadEvents(this, y, m, d)) {
+                    if (isDone(raw)) continue
+                    val core = undone(raw)
+                    if (!isTimed(core)) continue
+                    val p = core.split("|")
+                    if (p.size <= 3) continue
+
+                    val h = p[0].trim().toInt()
+                    val mi = p[1].trim().toInt()
+                    for (cd in p[3].split(",")) {
+                        val off = cd.toIntOrNull() ?: continue
+                        val t = Calendar.getInstance()
+                        t.set(y, m - 1, d, h, mi, 0)
+                        t.add(Calendar.DAY_OF_MONTH, -off)
+                        if (t.timeInMillis > now) {
+                            try {
+                                Scheduler.schedule(this, y, m, d, h, mi, off, p[2])
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun isEmbeddedActive(): Boolean {
         return nestedDay != null &&
             (nestedSubAction == "memo_view" || nestedSubAction == "player")
@@ -1436,7 +1520,11 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         leftAt = System.currentTimeMillis()
-        AutoBackup.saveIfReady(this)
+        // 앱을 나갈 때마다 데이터를 문서/DAYFLOW 폴더에 복사해 둠
+        try {
+            AutoBackup.saveIfReady(this)
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onBackPressed() {
@@ -1665,7 +1753,6 @@ class MainActivity : Activity() {
                     val t = e.text.toString().trim()
                     if (t.isNotEmpty()) {
                         Extra.ddaySet(this, yy, mm, dd, t)
-                        AutoBackup.saveIfReady(this)
                         WidgetProvider.refresh(this)
                         show(cur)
                     } else {
@@ -1679,7 +1766,6 @@ class MainActivity : Activity() {
 
     private fun clearAllDdays() {
         getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
-        AutoBackup.saveIfReady(this)
         WidgetProvider.refresh(this)
         show(cur)
     }
@@ -1687,41 +1773,8 @@ class MainActivity : Activity() {
     private fun pickBirth() {
         showScrollDateDialog("생일 선택 (위아래로 스크롤)", 1990, 1, 1) { yy, mm, dd ->
             Fortune.setBirth(this, yy, mm, dd)
-            AutoBackup.saveIfReady(this)
             WidgetProvider.refresh(this)
             show(cur)
-        }
-    }
-
-    private fun checkInitialBackupRestore() {
-        if (AutoBackup.isReady(this)) return
-
-        val latest = AutoBackup.readLatest(this)
-        if (latest != null && AutoBackup.restore(this, latest) >= 0) {
-            AutoBackup.markReady(this)
-            Toast.makeText(this, "이전 백업 기록을 자동으로 복구했어요", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        if (AutoBackup.backupFolderExists()) {
-            AlertDialog.Builder(this)
-                .setTitle("이전 백업 기록 복구")
-                .setMessage("문서/DAYFLOW 폴더에 백업 기록이 있습니다.\ndayflow_backup.json 파일을 선택하면 기존 일정과 메모를 복구할 수 있어요.")
-                .setPositiveButton("파일 선택해서 복구") { _, _ ->
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                    }
-                    startActivityForResult(intent, REQ_RESTORE_BACKUP)
-                }
-                .setNegativeButton("새로 시작") { _, _ ->
-                    AutoBackup.markReady(this)
-                    AutoBackup.save(this)
-                }
-                .setCancelable(false)
-                .show()
-        } else {
-            AutoBackup.markReady(this)
         }
     }
 
@@ -1763,7 +1816,8 @@ class MainActivity : Activity() {
             android.os.Process.killProcess(android.os.Process.myPid())
         }
 
-        checkInitialBackupRestore()
+        autoRestoreIfNeeded()
+
         Fortune.load(this)
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -1784,6 +1838,10 @@ class MainActivity : Activity() {
 
         ready = true
         show(0)
+        if (needRestorePrompt) {
+            needRestorePrompt = false
+            promptRestore()
+        }
         WidgetProvider.refresh(this)
         Weather.refresh(this) {
             runOnUiThread {
@@ -1897,4 +1955,3 @@ class MainActivity : Activity() {
         }
     }
 }
-
