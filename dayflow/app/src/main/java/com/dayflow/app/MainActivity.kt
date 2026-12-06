@@ -1559,6 +1559,7 @@ class MainActivity : Activity() {
         gridBox = LinearLayout(this)
         gridBox.orientation = LinearLayout.VERTICAL
         cal.addView(gridBox)
+        cal.addView(dotLegend())
 
         prev.setOnClickListener {
             month -= 1
@@ -1702,6 +1703,50 @@ class MainActivity : Activity() {
         }
     }
 
+    // 날짜 아래 작은 점: 빨강=일정·알림, 파랑=메모, 주황=D-day
+    private fun dotRow(event: Boolean, memo: Boolean, dday: Boolean): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+
+        val colors = ArrayList<String>()
+        if (event) colors.add("#E53935")
+        if (memo) colors.add("#1E88E5")
+        if (dday) colors.add("#FB8C00")
+
+        for (c in colors) {
+            val dot = View(this)
+            val g = GradientDrawable()
+            g.shape = GradientDrawable.OVAL
+            g.setColor(Color.parseColor(c))
+            dot.background = g
+            val lp = LinearLayout.LayoutParams(dp(6), dp(6))
+            lp.setMargins(dp(1), 0, dp(1), 0)
+            row.addView(dot, lp)
+        }
+        return row
+    }
+
+    private fun dotLegend(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(0, dp(6), 0, dp(2))
+
+        val items = arrayOf(
+            Pair("● 일정·알림", "#E53935"),
+            Pair("● 메모", "#1E88E5"),
+            Pair("● D-day", "#FB8C00")
+        )
+        for (it2 in items) {
+            val t = label(it2.first, 10.5f, false)
+            t.setTextColor(Color.parseColor(it2.second))
+            t.setPadding(dp(8), 0, dp(8), 0)
+            row.addView(t)
+        }
+        return row
+    }
+
     private fun drawMonth() {
         if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
         monthTitle.text = year.toString() + "년 " + month + "월"
@@ -1738,12 +1783,16 @@ class MainActivity : Activity() {
                     if (isToday) color = "#1F3A68"
 
                     val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
-                    val dot = if (hasEvent) "●" else " "
-                    val pin = if (Extra.ddayGet(this, year, month, d) != null) "📌" else ""
+                    val hasMemo = Scheduler.getMemo(this, year, month, d).isNotBlank()
+                    val hasDday = Extra.ddayGet(this, year, month, d) != null
                     val wcolor = if (isToday) "#1F3A68" else "#1976D2"
                     val scolor = if (isToday) "#1F3A68" else "#7A5AE0"
 
-                    cell.addView(cellText(d.toString() + " " + dot + pin, 14f, color, true))
+                    cell.addView(cellText(d.toString(), 14f, color, true))
+
+                    val dotsLp = LinearLayout.LayoutParams(-2, dp(8))
+                    dotsLp.topMargin = dp(2)
+                    cell.addView(dotRow(hasEvent, hasMemo, hasDday), dotsLp)
                     cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
                     cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
 
