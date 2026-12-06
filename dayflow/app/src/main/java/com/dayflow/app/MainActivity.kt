@@ -198,27 +198,61 @@ class MainActivity : Activity() {
     // ───────── 일정 도우미 (새 기능용) ─────────
 
     private fun isDone(raw: String): Boolean {
-        return raw.startsWith("[완료] ")
+        return raw.startsWith("[완료] ") || raw.endsWith("|done")
     }
 
-    // 저장된 형태가 "시|분|내용" 이면 "09:30  내용" 으로 보기 좋게 바꿈
+    private fun undone(raw: String): String {
+        return raw.removePrefix("[완료] ").removeSuffix("|done")
+    }
+
+    // "시|분|제목|알림코드" 형태(일정 화면에서 만든 일정)인지 확인
+    private fun isTimed(raw: String): Boolean {
+        val p = raw.split("|")
+        return p.size >= 3 &&
+            p[0].trim().toIntOrNull() != null &&
+            p[1].trim().toIntOrNull() != null
+    }
+
+    private fun markDone(raw: String): String {
+        val base = undone(raw)
+        return if (isTimed(base)) {
+            if (base.split("|").size >= 4) "$base|done" else "$base||done"
+        } else {
+            "[완료] $base"
+        }
+    }
+
+    // 09:30  제목 형태로 보기 좋게 바꿈
     private fun eventText(raw: String): String {
-        val core = if (isDone(raw)) raw.removePrefix("[완료] ") else raw
-        val p = core.split("|")
-        if (p.size >= 3) {
-            val hh = p[0].trim().toIntOrNull()
-            val mm = p[1].trim().toIntOrNull()
-            if (hh != null && mm != null) {
-                return String.format(
-                    Locale.getDefault(),
-                    "%02d:%02d  %s",
-                    hh,
-                    mm,
-                    p.drop(2).joinToString("|")
-                )
-            }
+        val core = undone(raw)
+        if (isTimed(core)) {
+            val p = core.split("|")
+            return String.format(
+                Locale.getDefault(),
+                "%02d:%02d  %s",
+                p[0].trim().toInt(),
+                p[1].trim().toInt(),
+                p[2]
+            )
         }
         return core
+    }
+
+    private fun cancelAlarmsOf(y: Int, m: Int, d: Int, raw: String) {
+        val core = undone(raw)
+        if (!isTimed(core)) return
+        val p = core.split("|")
+        val h = p[0].trim().toInt()
+        val mi = p[1].trim().toInt()
+        if (p.size > 3) {
+            for (cd in p[3].split(",")) {
+                val off = cd.toIntOrNull() ?: continue
+                try {
+                    Scheduler.cancel(this, y, m, d, h, mi, off)
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     private fun shiftDay(y: Int, m: Int, d: Int, delta: Int): Triple<Int, Int, Int> {
@@ -239,15 +273,32 @@ class MainActivity : Activity() {
         return names[c.get(Calendar.DAY_OF_WEEK) - 1]
     }
 
-    // 일정 하나를 다른 날짜로 옮김 (옮기면 미완료 상태로 바뀜)
+    // 일정 하나를 다른 날짜로 옮김 (알림도 새 날짜로 다시 예약, 미완료로 되돌림)
     private fun moveEvent(y: Int, m: Int, d: Int, index: Int, delta: Int): Boolean {
         val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
         if (index !in list.indices) return false
 
         val item = list.removeAt(index)
+        val base = undone(item)
         val t = shiftDay(y, m, d, delta)
         val target = Scheduler.loadEvents(this, t.first, t.second, t.third).toMutableList()
-        target.add(if (isDone(item)) item.removePrefix("[완료] ") else item)
+
+        if (isTimed(base)) {
+            val p = base.split("|")
+            val h = p[0].trim().toInt()
+            val mi = p[1].trim().toInt()
+            if (p.size > 3) {
+                for (cd in p[3].split(",")) {
+                    val off = cd.toIntOrNull() ?: continue
+                    try {
+                        Scheduler.cancel(this, y, m, d, h, mi, off)
+                        Scheduler.schedule(this, t.first, t.second, t.third, h, mi, off, p[2])
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+        target.add(base)
 
         Scheduler.saveEvents(this, y, m, d, list)
         Scheduler.saveEvents(this, t.first, t.second, t.third, target)
@@ -422,7 +473,6 @@ class MainActivity : Activity() {
 
     private fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
         val done = isDone(rawText)
-        val core = if (done) rawText.removePrefix("[완료] ") else rawText
         val toggleLabel = if (done) "미완료로 되돌리기" else "완료 표시하기"
 
         AlertDialog.Builder(this)
@@ -432,7 +482,7 @@ class MainActivity : Activity() {
                 if (index !in list.indices) return@setItems
 
                 if (which == 0) {
-                    list[index] = if (done) core else "[완료] $core"
+                    list[index] = if (done) undone(rawText) else markDone(rawText)
                     Scheduler.saveEvents(this, y, m, d, list)
                     Toast.makeText(
                         this,
@@ -441,13 +491,10 @@ class MainActivity : Activity() {
                     ).show()
                 } else if (which == 1) {
                     if (moveEvent(y, m, d, index, 1)) {
-                        Toast.makeText(
-                            this,
-                            "내일로 미뤘어요 (알람은 옮겨지지 않아요)",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        Toast.makeText(this, "내일로 미뤘어요", Toast.LENGTH_SHORT).show()
                     }
                 } else if (which == 2) {
+                    cancelAlarmsOf(y, m, d, list[index])
                     list.removeAt(index)
                     Scheduler.saveEvents(this, y, m, d, list)
                     Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
@@ -519,11 +566,12 @@ class MainActivity : Activity() {
             nestedSection = null
             nestedSubAction = null
         }
+        val comingBack = keepNested
         keepNested = false
 
         if (AlarmRinger.ringing) showRingingDialog()
         if (ready) {
-            if (cur == 0 && !isEmbeddedActive()) {
+            if (cur == 0 && (!isEmbeddedActive() || comingBack)) {
                 show(0)
             }
             WidgetProvider.refresh(this)
@@ -1242,6 +1290,82 @@ class MainActivity : Activity() {
     }
 
     // 메모장·음악 플레이어가 열려 있는 동안은 화면을 다시 그리지 않음 (입력 중 글자 보호)
+    // MemoView 등 다른 곳에서 화면을 열어도 메뉴 상태를 유지하기 위해
+    override fun startActivity(intent: Intent?, options: Bundle?) {
+        keepNested = true
+        super.startActivity(intent, options)
+    }
+
+    // 메모장 맨 위에 바로 글을 쓰는 입력칸
+    private fun buildMemoEditor(y: Int, m: Int, d: Int): View {
+        val c = card()
+        c.setPadding(dp(14), dp(12), dp(14), dp(12))
+
+        val titleRow = LinearLayout(this)
+        titleRow.orientation = LinearLayout.HORIZONTAL
+        titleRow.gravity = Gravity.CENTER_VERTICAL
+
+        val dateLabel = label("✏️ ${y}년 ${m}월 ${d}일 메모", 14f, true)
+        dateLabel.setTextColor(Color.parseColor("#1F3A68"))
+        titleRow.addView(dateLabel, wrap())
+
+        val dateBtn = label("날짜 변경", 12f, true)
+        styleButton(dateBtn, 1, 12)
+        dateBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
+        dateBtn.setOnClickListener {
+            showScrollDateDialog("메모 날짜 선택", y, m, d) { yy, mm, dd ->
+                nestedDay = Triple(yy, mm, dd)
+                show(0)
+            }
+        }
+        titleRow.addView(dateBtn)
+        c.addView(titleRow)
+
+        val existing = Scheduler.getMemo(this, y, m, d)
+        if (existing.isNotBlank()) {
+            val note = label("이 날짜에 이미 메모가 있어요. 저장하면 아래에 이어서 붙어요.", 11.5f, false)
+            note.setTextColor(Color.parseColor("#8895A7"))
+            note.setPadding(0, dp(4), 0, 0)
+            c.addView(note)
+        }
+
+        val input = EditText(this)
+        input.hint = "여기에 바로 적어 보세요"
+        input.minLines = 5
+        input.gravity = Gravity.TOP or Gravity.START
+        input.textSize = 15f
+        input.setTextColor(Color.parseColor("#222222"))
+        input.setHintTextColor(Color.parseColor("#9AA6B8"))
+        input.background = round("#F5F8FC", 12)
+        input.setPadding(dp(12), dp(10), dp(12), dp(10))
+        val ilp = LinearLayout.LayoutParams(-1, -2)
+        ilp.topMargin = dp(8)
+        c.addView(input, ilp)
+
+        val save = label("저장", 14f, true)
+        save.gravity = Gravity.CENTER
+        styleButton(save, 0, 12)
+        save.setPadding(0, dp(10), 0, dp(10))
+        save.setOnClickListener {
+            val text = input.text.toString().trim()
+            if (text.isEmpty()) {
+                Toast.makeText(this, "내용을 입력해 주세요", Toast.LENGTH_SHORT).show()
+            } else {
+                val old = Scheduler.getMemo(this, y, m, d)
+                val merged = if (old.isBlank()) text else old.trimEnd() + "\n" + text
+                Scheduler.setMemo(this, y, m, d, merged)
+                Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
+                WidgetProvider.refresh(this)
+                show(0)
+            }
+        }
+        val slp = LinearLayout.LayoutParams(-1, -2)
+        slp.topMargin = dp(8)
+        c.addView(save, slp)
+
+        return c
+    }
+
     // 메모는 날짜 상세 화면(DayActivity)에서 쓰고 저장함
     private fun openDayEditor(y: Int, m: Int, d: Int) {
         val i = Intent(this, DayActivity::class.java)
@@ -1331,14 +1455,12 @@ class MainActivity : Activity() {
         val currentNested = nestedDay
         if (currentNested != null) {
             if (nestedSection == "memo" && nestedSubAction == "memo_view") {
-                val writeBtn = nestedActionButton(
-                    "✏️ ${currentNested.second}월 ${currentNested.third}일 메모 쓰기",
-                    "눌러서 글을 쓰고 저장해요",
-                    3
-                ) {
-                    openDayEditor(currentNested.first, currentNested.second, currentNested.third)
-                }
-                return buildEmbeddedScreen("📝 메모장", "‹ 메모 메뉴", writeBtn) { MemoView.build(this) }
+                val editor = buildMemoEditor(
+                    currentNested.first,
+                    currentNested.second,
+                    currentNested.third
+                )
+                return buildEmbeddedScreen("📝 메모장", "‹ 메모 메뉴", editor) { MemoView.build(this) }
             }
             if (nestedSection == "music" && nestedSubAction == "player") {
                 return buildEmbeddedScreen("🎵 음악 플레이어", "‹ 음악 메뉴", null) { MusicView.build(this) }
@@ -1557,6 +1679,8 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
         }
+
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
         resetToday()
 
