@@ -10,20 +10,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-// 앱 데이터(일정·메모·D-day·생일 등)를 휴대폰 "문서/DAYFLOW" 폴더에 자동으로 복사해 두고,
-// 재설치 후 다시 불러오는 도구
 object AutoBackup {
 
     private const val FILE_NAME = "dayflow_backup.json"
     private const val DIR_NAME = "DAYFLOW"
 
-    // 백업에 넣지 않는 설정 파일
     private val EXCLUDED = setOf("crash", "dayflow_autobackup")
 
     fun prefs(ctx: Context) =
         ctx.getSharedPreferences("dayflow_autobackup", Context.MODE_PRIVATE)
 
-    // 복구 여부 확인이 끝난 뒤에만 백업을 저장함 (재설치 직후 빈 데이터로 덮어쓰지 않기 위해)
     fun isReady(ctx: Context): Boolean {
         return prefs(ctx).getBoolean("decided", false)
     }
@@ -49,7 +45,6 @@ object AutoBackup {
         }
     }
 
-    // 앱의 모든 설정 저장소를 글자(JSON)로 만듦
     fun dump(ctx: Context): String {
         val root = JSONObject()
         root.put("app", "dayflow")
@@ -74,28 +69,34 @@ object AutoBackup {
                     val k = entry.key
                     val v = entry.value
                     val item = JSONObject()
-                    if (v is String) {
-                        item.put("t", "s")
-                        item.put("v", v)
-                    } else if (v is Int) {
-                        item.put("t", "i")
-                        item.put("v", v)
-                    } else if (v is Long) {
-                        item.put("t", "l")
-                        item.put("v", v)
-                    } else if (v is Boolean) {
-                        item.put("t", "b")
-                        item.put("v", v)
-                    } else if (v is Float) {
-                        item.put("t", "f")
-                        item.put("v", v.toDouble())
-                    } else if (v is Set<*>) {
-                        val arr = JSONArray()
-                        for (x in v) arr.put(x.toString())
-                        item.put("t", "set")
-                        item.put("v", arr)
-                    } else {
-                        continue
+                    when (v) {
+                        is String -> {
+                            item.put("t", "s")
+                            item.put("v", v)
+                        }
+                        is Int -> {
+                            item.put("t", "i")
+                            item.put("v", v)
+                        }
+                        is Long -> {
+                            item.put("t", "l")
+                            item.put("v", v)
+                        }
+                        is Boolean -> {
+                            item.put("t", "b")
+                            item.put("v", v)
+                        }
+                        is Float -> {
+                            item.put("t", "f")
+                            item.put("v", v.toDouble())
+                        }
+                        is Set<*> -> {
+                            val arr = JSONArray()
+                            for (x in v) arr.put(x.toString())
+                            item.put("t", "set")
+                            item.put("v", arr)
+                        }
+                        else -> continue
                     }
                     p.put(k, item)
                 }
@@ -107,7 +108,6 @@ object AutoBackup {
         return root.toString()
     }
 
-    // 글자(JSON)로 저장된 데이터를 앱에 다시 넣음. 성공하면 복구한 설정 파일 수, 실패하면 -1
     fun restore(ctx: Context, text: String): Int {
         return try {
             val root = JSONObject(text)
@@ -126,22 +126,18 @@ object AutoBackup {
                 while (keys.hasNext()) {
                     val k = keys.next()
                     val item = p.getJSONObject(k)
-                    val t = item.getString("t")
-                    if (t == "s") {
-                        ed.putString(k, item.getString("v"))
-                    } else if (t == "i") {
-                        ed.putInt(k, item.getInt("v"))
-                    } else if (t == "l") {
-                        ed.putLong(k, item.getLong("v"))
-                    } else if (t == "b") {
-                        ed.putBoolean(k, item.getBoolean("v"))
-                    } else if (t == "f") {
-                        ed.putFloat(k, item.getDouble("v").toFloat())
-                    } else if (t == "set") {
-                        val arr = item.getJSONArray("v")
-                        val set = HashSet<String>()
-                        for (i in 0 until arr.length()) set.add(arr.getString(i))
-                        ed.putStringSet(k, set)
+                    when (item.getString("t")) {
+                        "s" -> ed.putString(k, item.getString("v"))
+                        "i" -> ed.putInt(k, item.getInt("v"))
+                        "l" -> ed.putLong(k, item.getLong("v"))
+                        "b" -> ed.putBoolean(k, item.getBoolean("v"))
+                        "f" -> ed.putFloat(k, item.getDouble("v").toFloat())
+                        "set" -> {
+                            val arr = item.getJSONArray("v")
+                            val set = HashSet<String>()
+                            for (i in 0 until arr.length()) set.add(arr.getString(i))
+                            ed.putStringSet(k, set)
+                        }
                     }
                 }
                 ed.commit()
@@ -153,7 +149,6 @@ object AutoBackup {
         }
     }
 
-    // 문서/DAYFLOW 폴더에 저장
     fun save(ctx: Context): Boolean {
         val text = try {
             dump(ctx)
@@ -212,7 +207,6 @@ object AutoBackup {
         }
     }
 
-    // 자동으로 읽을 수 있는 가장 최근 백업을 찾음 (재설치 후 접근이 막혀 있으면 null)
     fun readLatest(ctx: Context): String? {
         if (Build.VERSION.SDK_INT >= 29) {
             try {
@@ -248,7 +242,6 @@ object AutoBackup {
         return null
     }
 
-    // 사용자가 직접 고른 파일 읽기
     fun readFromUri(ctx: Context, uri: Uri): String? {
         return try {
             ctx.contentResolver.openInputStream(uri)
