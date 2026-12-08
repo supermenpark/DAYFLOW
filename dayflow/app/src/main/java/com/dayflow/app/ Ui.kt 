@@ -1,0 +1,60 @@
+
+package com.dayflow.app
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.widget.Button
+
+object Ui {
+
+    private val tops = arrayOf(
+        "#788267",
+        "#D0B77D",
+        "#F8F5EC",
+        "#A6AD91",
+        "#405344"
+    )
+
+    private val bottoms = arrayOf(
+        "#4E5D45",
+        "#A98B50",
+        "#E8E1D2",
+        "#77836B",
+        "#29382F"
+    )
+
+    fun style(c: Context, b: Button, idx: Int) {
+        val i = idx.coerceIn(0, tops.lastIndex)
+        val density = c.resources.displayMetrics.density
+
+        val gradient = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor(tops[i]),
+                Color.parseColor(bottoms[i])
+            )
+        )
+
+        gradient.cornerRadius = 18f * density
+        gradient.setStroke(
+            (1 * density).toInt(),
+            Color.parseColor("#C7B98F")
+        )
+
+        b.background = gradient
+        b.setTextColor(
+            if (i == 2) Color.parseColor("#4B4A3D")
+            else Color.WHITE
+        )
+        b.isAllCaps = false
+        b.textSize = 15f
+        b.setPadding(
+            (18 * density).toInt(),
+            (12 * density).toInt(),
+            (18 * density).toInt(),
+            (12 * density).toInt()
+        )
+        b.elevation = 3f * density
+    }
+}
