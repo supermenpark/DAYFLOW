@@ -2,13 +2,8 @@ package com.dayflow.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Context
 import android.content.ContentValues
-import android.os.Environment
-import android.provider.MediaStore
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -20,6 +15,8 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
@@ -31,6 +28,9 @@ import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.Locale
@@ -55,10 +55,12 @@ class MainActivity : Activity() {
     private var cur = 0
     private var ringDialog: AlertDialog? = null
 
+    // 날짜 선택 -> 메모/음악/MY -> 세부 메뉴 상태
     private var nestedDay: Triple<Int, Int, Int>? = null
-    private var nestedSection: String? = null
+    private var nestedSection: String? = null // null: 날짜, "memo": 메모, "music": 음악, "my": MY
     private var nestedSubAction: String? = null
 
+    // 앱을 나갔다 돌아왔을 때 메뉴 상태를 정리하기 위한 값
     private var leftAt = 0L
     private var keepNested = false
     private var needRestorePrompt = false
@@ -153,8 +155,10 @@ class MainActivity : Activity() {
         layers.setLayerInset(0, 0, dp(1), 0, 0)
         layers.setLayerInset(1, 0, 0, 0, dp(1))
         layers.setLayerInset(2, dp(1), dp(1), dp(1), 0)
-        layers.setLayerHeight(2, dp(7))
-        layers.setLayerGravity(2, Gravity.TOP)
+        if (Build.VERSION.SDK_INT >= 23) {
+            layers.setLayerHeight(2, dp(7))
+            layers.setLayerGravity(2, Gravity.TOP)
+        }
         return layers
     }
 
@@ -162,12 +166,13 @@ class MainActivity : Activity() {
         v.background = engraved(tint, radiusDp)
         v.setTextColor(Color.parseColor("#555943"))
         v.setShadowLayer(1f, 0f, 1f, Color.WHITE)
-        v.isAllCaps = false
+        v.setAllCaps(false)
         v.elevation = 0f
         v.stateListAnimator = null
     }
 
     private fun lunarText(y: Int, m: Int, d: Int): String {
+        if (Build.VERSION.SDK_INT < 24) return "음력 정보 없음"
         return try {
             val greg = GregorianCalendar(y, m - 1, d)
             val cc = ChineseCalendar()
@@ -195,11 +200,11 @@ class MainActivity : Activity() {
 
     private fun daysInMonthOf(y: Int, m: Int): Int {
         val c = Calendar.getInstance()
-        c.set(Calendar.YEAR, y)
-        c.set(Calendar.MONTH, m - 1)
-        c.set(Calendar.DAY_OF_MONTH, 1)
+        c.set(y, m - 1, 1, 12, 0, 0)
         return c.getActualMaximum(Calendar.DAY_OF_MONTH)
     }
+
+    // ───────── 일정 도우미 (새 기능용) ─────────
 
     private fun isDone(raw: String): Boolean {
         return raw.startsWith("[완료] ") || raw.endsWith("|done")
@@ -209,6 +214,7 @@ class MainActivity : Activity() {
         return raw.removePrefix("[완료] ").removeSuffix("|done")
     }
 
+    // "시|분|제목|알림코드" 형태(일정 화면에서 만든 일정)인지 확인
     private fun isTimed(raw: String): Boolean {
         val p = raw.split("|")
         return p.size >= 3 &&
@@ -225,6 +231,7 @@ class MainActivity : Activity() {
         }
     }
 
+    // 09:30  제목 형태로 보기 좋게 바꿈
     private fun eventText(raw: String): String {
         val core = undone(raw)
         if (isTimed(core)) {
@@ -275,6 +282,7 @@ class MainActivity : Activity() {
         return names[c.get(Calendar.DAY_OF_WEEK) - 1]
     }
 
+    // 일정 하나를 다른 날짜로 옮김 (알림도 새 날짜로 다시 예약, 미완료로 되돌림)
     private fun moveEvent(y: Int, m: Int, d: Int, index: Int, delta: Int): Boolean {
         val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
         if (index !in list.indices) return false
@@ -306,6 +314,7 @@ class MainActivity : Activity() {
         return true
     }
 
+    // 어제 못 끝낸 일정을 오늘로 가져옴
     private fun carryOverYesterday() {
         val now = Calendar.getInstance()
         val y = now.get(Calendar.YEAR)
@@ -365,7 +374,7 @@ class MainActivity : Activity() {
         dayPicker.value = initDay.coerceIn(1, daysInMonthOf(initYear, initMonth))
         dayPicker.wrapSelectorWheel = true
 
-        val syncDays = {
+        fun syncDays() {
             val maxD = daysInMonthOf(yearPicker.value, monthPicker.value)
             dayPicker.maxValue = maxD
             if (dayPicker.value > maxD) {
@@ -474,36 +483,42 @@ class MainActivity : Activity() {
     private fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
         val done = isDone(rawText)
         val toggleLabel = if (done) "미완료로 되돌리기" else "완료 표시하기"
+        val items = arrayOf<CharSequence>(toggleLabel, "내일로 미루기", "삭제하기")
 
         AlertDialog.Builder(this)
             .setTitle(eventText(rawText))
-            .setItems(arrayOf(toggleLabel, "내일로 미루기", "삭제하기")) { _, which ->
+            .setItems(items) { _, which ->
                 val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
-                if (index !in list.indices) return@setItems
-
-                if (which == 0) {
-                    list[index] = if (done) undone(rawText) else markDone(rawText)
-                    Scheduler.saveEvents(this, y, m, d, list)
-                    Toast.makeText(
-                        this,
-                        if (done) "완료 해제했어요" else "완료 처리했어요",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } else if (which == 1) {
-                    if (moveEvent(y, m, d, index, 1)) {
-                        Toast.makeText(this, "내일로 미뤘어요", Toast.LENGTH_SHORT).show()
+                if (index in list.indices) {
+                    if (which == 0) {
+                        list[index] = if (done) undone(rawText) else markDone(rawText)
+                        Scheduler.saveEvents(this, y, m, d, list)
+                        Toast.makeText(
+                            this,
+                            if (done) "완료 해제했어요" else "완료 처리했어요",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else if (which == 1) {
+                        if (moveEvent(y, m, d, index, 1)) {
+                            Toast.makeText(this, "내일로 미뤘어요", Toast.LENGTH_SHORT).show()
+                        }
+                    } else if (which == 2) {
+                        cancelAlarmsOf(y, m, d, list[index])
+                        list.removeAt(index)
+                        Scheduler.saveEvents(this, y, m, d, list)
+                        Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
                     }
-                } else if (which == 2) {
-                    cancelAlarmsOf(y, m, d, list[index])
-                    list.removeAt(index)
-                    Scheduler.saveEvents(this, y, m, d, list)
-                    Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
+                    WidgetProvider.refresh(this)
+                    show(0)
                 }
-                WidgetProvider.refresh(this)
-                show(0)
             }
             .setNegativeButton("닫기", null)
             .show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickedRingtoneUri(data: Intent): Uri? {
+        return data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -545,12 +560,7 @@ class MainActivity : Activity() {
             }
         }
         if (requestCode == REQ_RINGTONE && resultCode == RESULT_OK && data != null) {
-            val u: Uri? = if (Build.VERSION.SDK_INT >= 33) {
-                data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            }
+            val u: Uri? = pickedRingtoneUri(data)
             AlarmRinger.setUri(this, u)
             show(cur)
         }
@@ -572,6 +582,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
 
+        // 앱을 잠시라도 나갔다 돌아오면 달력 화면으로 (사진·알람음 선택 등에서 돌아올 때는 유지)
         if (!keepNested && nestedDay != null && leftAt > 0L &&
             System.currentTimeMillis() - leftAt > 2000L
         ) {
@@ -701,6 +712,7 @@ class MainActivity : Activity() {
             c.addView(pinView)
         }
 
+        // 어제 못 끝낸 일 이어받기
         val yd = shiftDay(y, m, d, -1)
         val undoneYesterday = Scheduler.loadEvents(this, yd.first, yd.second, yd.third)
             .count { !isDone(it) }
@@ -722,12 +734,12 @@ class MainActivity : Activity() {
             val total = todayEvents.size
             val doneCount = todayEvents.count { isDone(it) }
 
-            val progressLabel = label(
-                if (doneCount == total) "🎉 오늘 일정을 모두 끝냈어요! ($doneCount/$total)"
-                else "✅ 진행 $doneCount/$total",
-                12.5f,
-                true
-            )
+            val progressText = if (doneCount == total) {
+                "🎉 오늘 일정을 모두 끝냈어요! ($doneCount/$total)"
+            } else {
+                "✅ 진행 $doneCount/$total"
+            }
+            val progressLabel = label(progressText, 12.5f, true)
             progressLabel.setTextColor(Color.parseColor("#777365"))
             progressLabel.setPadding(0, dp(8), 0, dp(4))
             c.addView(progressLabel)
@@ -920,7 +932,7 @@ class MainActivity : Activity() {
         outerCard.elevation = dp(6).toFloat()
         outerCard.setPadding(dp(14), dp(14), dp(14), dp(20))
 
-        val olp = LinearLayout.LayoutParams(-1, -2)
+        val olp = FrameLayout.LayoutParams(-1, -2)
         olp.setMargins(dp(10), dp(24), dp(10), dp(24))
         sv.addView(outerCard, olp)
 
@@ -928,28 +940,23 @@ class MainActivity : Activity() {
         topBar.orientation = LinearLayout.HORIZONTAL
         topBar.gravity = Gravity.CENTER_VERTICAL
 
-        val backBtn = label(
-            when {
-                nestedSubAction != null -> "‹ 메뉴로"
-                nestedSection != null -> "‹ ${m}/${d}"
-                else -> "‹ 달력"
-            },
-            13f,
-            true
-        )
+        val backText = when {
+            nestedSubAction != null -> "‹ 메뉴로"
+            nestedSection != null -> "‹ ${m}/${d}"
+            else -> "‹ 달력"
+        }
+        val backBtn = label(backText, 13f, true)
         styleButton(backBtn, 0, 12)
         backBtn.setPadding(dp(12), dp(6), dp(12), dp(6))
         backBtn.setOnClickListener {
-            when {
-                nestedSubAction != null -> {
-                    nestedSubAction = null
-                    show(0)
-                }
-                nestedSection != null -> {
-                    nestedSection = null
-                    show(0)
-                }
-                else -> closeNestedDay()
+            if (nestedSubAction != null) {
+                nestedSubAction = null
+                show(0)
+            } else if (nestedSection != null) {
+                nestedSection = null
+                show(0)
+            } else {
+                closeNestedDay()
             }
         }
         topBar.addView(backBtn)
@@ -973,21 +980,23 @@ class MainActivity : Activity() {
 
         outerCard.addView(topBar)
 
-        val sectionKo = when (nestedSection) {
+        val sectionKo: String? = when (nestedSection) {
             "memo" -> "메모"
             "music" -> "음악"
             "my" -> "MY"
             else -> null
         }
-        val subKo = when (nestedSubAction) {
+        val subKo: String? = when (nestedSubAction) {
             "memo_view" -> "메모장"
             "player" -> "음악 플레이어"
             else -> nestedSubAction
         }
-        val pathStr = when {
-            sectionKo == null -> "달력 > ${m}/${d}"
-            subKo == null -> "달력 > ${m}/${d} > $sectionKo"
-            else -> "달력 > ${m}/${d} > $sectionKo > $subKo"
+        val pathStr = if (sectionKo == null) {
+            "달력 > ${m}/${d}"
+        } else if (subKo == null) {
+            "달력 > ${m}/${d} > $sectionKo"
+        } else {
+            "달력 > ${m}/${d} > $sectionKo > $subKo"
         }
         val pathLabel = label(pathStr, 11.5f, false)
         pathLabel.setTextColor(Color.parseColor("#827D70"))
@@ -1001,11 +1010,15 @@ class MainActivity : Activity() {
         innerFrame.setPadding(dp(14), dp(14), dp(14), dp(14))
         outerCard.addView(innerFrame, LinearLayout.LayoutParams(-1, -2))
 
-        when (nestedSection) {
-            null -> buildDayHubContent(innerFrame, y, m, d)
-            "memo" -> buildMemoFrameContent(innerFrame, y, m, d)
-            "music" -> buildMusicFrameContent(innerFrame)
-            "my" -> buildMyFrameContent(innerFrame)
+        val section = nestedSection
+        if (section == null) {
+            buildDayHubContent(innerFrame, y, m, d)
+        } else if (section == "memo") {
+            buildMemoFrameContent(innerFrame, y, m, d)
+        } else if (section == "music") {
+            buildMusicFrameContent(innerFrame)
+        } else if (section == "my") {
+            buildMyFrameContent(innerFrame)
         }
 
         return sv
@@ -1031,11 +1044,12 @@ class MainActivity : Activity() {
         metaView.setPadding(0, 0, 0, dp(10))
         box.addView(metaView)
 
-        val evTitle = label(
-            if (events.isEmpty()) "🗓 등록된 일정이 없어요" else "🗓 일정 ${events.size}건 (탭해서 완료/미루기/삭제)",
-            12.5f,
-            true
-        )
+        val evTitleText = if (events.isEmpty()) {
+            "🗓 등록된 일정이 없어요"
+        } else {
+            "🗓 일정 ${events.size}건 (탭해서 완료/미루기/삭제)"
+        }
+        val evTitle = label(evTitleText, 12.5f, true)
         evTitle.setTextColor(Color.parseColor("#555943"))
         evTitle.setPadding(0, 0, 0, dp(6))
         box.addView(evTitle)
@@ -1213,7 +1227,8 @@ class MainActivity : Activity() {
         menus.forEachIndexed { idx, pair ->
             val title = pair.first
             val key = pair.second
-            val btn = nestedActionButton(title, if (nestedSubAction == key) "접기" else "세부 메뉴 펼치기", idx % 4) {
+            val sub = if (nestedSubAction == key) "접기" else "세부 메뉴 펼치기"
+            val btn = nestedActionButton(title, sub, idx % 4) {
                 nestedSubAction = if (nestedSubAction == key) null else key
                 show(0)
             }
@@ -1230,72 +1245,72 @@ class MainActivity : Activity() {
                 plp.topMargin = dp(6)
                 panel.layoutParams = plp
 
-                when (key) {
-                    "alarm" -> {
-                        addPanelItem(panel, "🔔 알람음 선택 (${AlarmRinger.name(this)})") { pickRingtone() }
-                        addPanelItem(panel, "📳 진동: ${if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐"}") {
-                            AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
+                if (key == "alarm") {
+                    addPanelItem(panel, "🔔 알람음 선택 (${AlarmRinger.name(this)})") { pickRingtone() }
+                    val vibText = if (AlarmRinger.vibrate(this)) "켜짐" else "꺼짐"
+                    addPanelItem(panel, "📳 진동: $vibText") {
+                        AlarmRinger.setVibrate(this, !AlarmRinger.vibrate(this))
+                        show(0)
+                    }
+                    addPanelItem(panel, "⏰ 10초 뒤 알람 테스트") {
+                        AlarmScheduler.set(this, 1, System.currentTimeMillis() + 10_000L, "알람 테스트")
+                        Toast.makeText(this, "10초 뒤에 알람이 울려요", Toast.LENGTH_SHORT).show()
+                    }
+                    addPanelItem(panel, "🔕 울리는 알람 끄기") {
+                        AlarmRinger.stopAll(this)
+                        Toast.makeText(this, "알람을 껐어요", Toast.LENGTH_SHORT).show()
+                    }
+                } else if (key == "info") {
+                    val hasBirth = Fortune.label.isNotEmpty()
+                    val birthText = if (hasBirth) Fortune.label else "미등록"
+                    addPanelItem(panel, "🎂 생일 설정 ($birthText)") { pickBirth() }
+                    if (hasBirth) {
+                        addPanelItem(panel, "✕ 생일 지우기") {
+                            Fortune.clearBirth(this)
+                            WidgetProvider.refresh(this)
                             show(0)
                         }
-                        addPanelItem(panel, "⏰ 10초 뒤 알람 테스트") {
-                            AlarmScheduler.set(this, 1, System.currentTimeMillis() + 10_000L, "알람 테스트")
-                            Toast.makeText(this, "10초 뒤에 알람이 울려요", Toast.LENGTH_SHORT).show()
-                        }
-                        addPanelItem(panel, "🔕 울리는 알람 끄기") {
-                            AlarmRinger.stopAll(this)
-                            Toast.makeText(this, "알람을 껐어요", Toast.LENGTH_SHORT).show()
-                        }
                     }
-                    "info" -> {
-                        val hasBirth = Fortune.label.isNotEmpty()
-                        addPanelItem(panel, "🎂 생일 설정 (${if (hasBirth) Fortune.label else "미등록"})") { pickBirth() }
-                        if (hasBirth) {
-                            addPanelItem(panel, "✕ 생일 지우기") {
-                                Fortune.clearBirth(this)
-                                WidgetProvider.refresh(this)
+                    addPanelItem(panel, "📍 날씨 지역 (${Weather.names[Weather.city(this)]})") {
+                        AlertDialog.Builder(this)
+                            .setTitle("날씨 지역 선택")
+                            .setItems(Weather.names) { _, which ->
+                                Weather.setCity(this, which)
+                                Weather.refresh(this) {
+                                    runOnUiThread {
+                                        if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
+                                    }
+                                }
                                 show(0)
                             }
-                        }
-                        addPanelItem(panel, "📍 날씨 지역 (${Weather.names[Weather.city(this)]})") {
-                            AlertDialog.Builder(this)
-                                .setTitle("날씨 지역 선택")
-                                .setItems(Weather.names) { _, which ->
-                                    Weather.setCity(this, which)
-                                    Weather.refresh(this) {
-                                        runOnUiThread { if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0) }
-                                    }
-                                    show(0)
-                                }
-                                .show()
+                            .show()
+                    }
+                } else if (key == "dday") {
+                    val nx = Extra.ddayNext(this)
+                    val nxText = nx ?: "없음"
+                    addPanelItem(panel, "📌 D-day 등록 ($nxText)") { addDday() }
+                    addPanelItem(panel, "🗑 D-day 모두 지우기") { clearAllDdays() }
+                } else if (key == "data") {
+                    addPanelItem(panel, "💾 백업 내보내기") {
+                        if (!DataMirror.isReady(this)) {
+                            Toast.makeText(this, "먼저 이전 데이터 복구 여부를 정해 주세요", Toast.LENGTH_LONG).show()
+                        } else if (DataMirror.save(this)) {
+                            Toast.makeText(this, "문서/DAYFLOW 폴더에 백업했어요", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this, "백업하지 못했어요", Toast.LENGTH_SHORT).show()
                         }
                     }
-                    "dday" -> {
-                        val nx = Extra.ddayNext(this)
-                        addPanelItem(panel, "📌 D-day 등록 (${nx ?: "없음"})") { addDday() }
-                        addPanelItem(panel, "🗑 D-day 모두 지우기") { clearAllDdays() }
+                    addPanelItem(panel, "📥 백업 파일 골라서 불러오기") {
+                        pickBackupFile()
                     }
-                    "data" -> {
-                        addPanelItem(panel, "💾 백업 내보내기") {
-                            if (!DataMirror.isReady(this)) {
-                                Toast.makeText(this, "먼저 이전 데이터 복구 여부를 정해 주세요", Toast.LENGTH_LONG).show()
-                            } else if (DataMirror.save(this)) {
-                                Toast.makeText(this, "문서/DAYFLOW 폴더에 백업했어요", Toast.LENGTH_LONG).show()
-                            } else {
-                                Toast.makeText(this, "백업하지 못했어요", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        addPanelItem(panel, "📥 백업 파일 골라서 불러오기") {
-                            pickBackupFile()
-                        }
-                        addPanelItem(panel, "🖼 홈 배너 사진 선택") {
-                            val i = Intent(Intent.ACTION_GET_CONTENT)
-                            i.type = "image/*"
-                            startActivityForResult(i, REQ_PICK_BANNER)
-                        }
-                        addPanelItem(panel, "↺ 배너 기본값 (매일 랜덤)") {
-                            BgImage.clear(this)
-                            show(0)
-                        }
+                    addPanelItem(panel, "🖼 홈 배너 사진 선택") {
+                        val i = Intent(Intent.ACTION_GET_CONTENT)
+                        i.type = "image/*"
+                        startActivityForResult(i, REQ_PICK_BANNER)
+                    }
+                    addPanelItem(panel, "↺ 배너 기본값 (매일 랜덤)") {
+                        BgImage.clear(this)
+                        show(0)
                     }
                 }
                 box.addView(panel)
@@ -1311,11 +1326,13 @@ class MainActivity : Activity() {
         parent.addView(tv, LinearLayout.LayoutParams(-1, -2))
     }
 
+    // MemoView 등 다른 곳에서 화면을 열어도 메뉴 상태를 유지하기 위해
     override fun startActivity(intent: Intent?, options: Bundle?) {
         keepNested = true
         super.startActivity(intent, options)
     }
 
+    // 메모장 맨 위에 바로 글을 쓰는 입력칸
     private fun buildMemoEditor(y: Int, m: Int, d: Int): View {
         val c = card()
         c.setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -1385,6 +1402,7 @@ class MainActivity : Activity() {
         return c
     }
 
+    // 메모는 날짜 상세 화면(DayActivity)에서 쓰고 저장함
     private fun openDayEditor(y: Int, m: Int, d: Int) {
         val i = Intent(this, DayActivity::class.java)
         i.putExtra("y", y)
@@ -1393,6 +1411,8 @@ class MainActivity : Activity() {
         keepNested = true
         startActivity(i)
     }
+
+    // ───────── 재설치 후 데이터 복구 ─────────
 
     private fun applyRestore(text: String): Boolean {
         val n = DataMirror.restore(this, text)
@@ -1403,6 +1423,7 @@ class MainActivity : Activity() {
         return true
     }
 
+    // 처음 실행할 때 이전 백업이 있으면 자동으로 복구, 못 읽으면 안내창을 띄움
     private fun autoRestoreIfNeeded() {
         if (DataMirror.isReady(this)) return
 
@@ -1459,6 +1480,7 @@ class MainActivity : Activity() {
         }
     }
 
+    // 재설치하면 예약된 알림이 사라지므로, 복구한 일정의 알림을 다시 예약
     private fun rescheduleAlarmsAfterRestore() {
         try {
             val now = System.currentTimeMillis()
@@ -1475,6 +1497,7 @@ class MainActivity : Activity() {
                     if (!isTimed(core)) continue
                     val p = core.split("|")
                     if (p.size <= 3) continue
+
                     val h = p[0].trim().toInt()
                     val mi = p[1].trim().toInt()
                     for (cd in p[3].split(",")) {
@@ -1495,6 +1518,7 @@ class MainActivity : Activity() {
         }
     }
 
+    // 고른 파일이 새 앱 형식이 아닐 때, 파일 앞부분을 화면에 보여줌 (캡처해서 보내면 형식을 알 수 있음)
     private fun showBackupDiagnosis(uri: Uri) {
         var info = "파일을 읽지 못했어요."
         try {
@@ -1526,6 +1550,7 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // 메모장·음악 플레이어가 열려 있는 동안은 화면을 다시 그리지 않음 (입력 중 글자 보호)
     private fun isEmbeddedActive(): Boolean {
         return nestedDay != null &&
             (nestedSubAction == "memo_view" || nestedSubAction == "player")
@@ -1534,27 +1559,29 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         leftAt = System.currentTimeMillis()
+        // 앱을 나갈 때마다 데이터를 문서/DAYFLOW 폴더에 복사해 둠
         try {
             DataMirror.saveIfReady(this)
         } catch (_: Throwable) {
         }
     }
 
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
-        when {
-            nestedSubAction != null -> {
-                nestedSubAction = null
-                show(0)
-            }
-            nestedSection != null -> {
-                nestedSection = null
-                show(0)
-            }
-            nestedDay != null -> closeNestedDay()
-            else -> super.onBackPressed()
+        if (nestedSubAction != null) {
+            nestedSubAction = null
+            show(0)
+        } else if (nestedSection != null) {
+            nestedSection = null
+            show(0)
+        } else if (nestedDay != null) {
+            closeNestedDay()
+        } else {
+            super.onBackPressed()
         }
     }
 
+    // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
     private fun buildEmbeddedScreen(
         title: String,
         backLabel: String,
@@ -1698,12 +1725,12 @@ class MainActivity : Activity() {
 
         val week = LinearLayout(this)
         week.orientation = LinearLayout.HORIZONTAL
-        val names = arrayOf("일", "월", "화", "수", "목", "금", "토")
+        val dayNames = arrayOf("일", "월", "화", "수", "목", "금", "토")
         for (i in 0..6) {
             var color = "#444444"
             if (i == 0) color = "#E53935"
             if (i == 6) color = "#7A8060"
-            val w = cellText(names[i], 13f, color, true)
+            val w = cellText(dayNames[i], 13f, color, true)
             w.setPadding(0, dp(10), 0, dp(10))
             week.addView(w, wrap())
         }
@@ -1802,7 +1829,6 @@ class MainActivity : Activity() {
             0 -> buildHome()
             1 -> MemoView.build(this)
             2 -> MusicView.build(this)
-            3 -> buildHome()
             else -> buildHome()
         }
         pages.addView(v, FrameLayout.LayoutParams(-1, -1))
@@ -1833,7 +1859,7 @@ class MainActivity : Activity() {
         Fortune.load(this)
 
         if (Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), REQ_NOTIFICATION)
         }
 
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -1862,6 +1888,7 @@ class MainActivity : Activity() {
         }
     }
 
+    // 날짜 아래 작은 점: 빨강=일정·알림, 초록=메모, 주황=D-day
     private fun dotRow(event: Boolean, memo: Boolean, dday: Boolean): View {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
@@ -1896,9 +1923,9 @@ class MainActivity : Activity() {
             Pair("● 메모", "#7A8060"),
             Pair("● D-day", "#FB8C00")
         )
-        for (it2 in items) {
-            val t = label(it2.first, 10.5f, false)
-            t.setTextColor(Color.parseColor(it2.second))
+        for (item in items) {
+            val t = label(item.first, 10.5f, false)
+            t.setTextColor(Color.parseColor(item.second))
             t.setPadding(dp(8), 0, dp(8), 0)
             row.addView(t)
         }
@@ -1936,8 +1963,11 @@ class MainActivity : Activity() {
                     val holiday = CalData.holidayOf(year, month, d)
                     val isToday = year == ty && month == tm && d == td
                     var color = "#222222"
-                    if (col == 0 || holiday != null) color = "#E53935"
-                    else if (col == 6) color = "#7A8060"
+                    if (col == 0 || holiday != null) {
+                        color = "#E53935"
+                    } else if (col == 6) {
+                        color = "#7A8060"
+                    }
                     if (isToday) color = "#555943"
 
                     val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
@@ -1967,15 +1997,21 @@ class MainActivity : Activity() {
     }
 }
 
+// 앱 데이터(일정·메모·D-day·생일 등)를 휴대폰 "문서/DAYFLOW" 폴더에 자동으로 복사해 두고,
+// 재설치 후 다시 불러오는 도구
 object DataMirror {
 
     private const val FILE_NAME = "dayflow_backup.json"
     private const val DIR_NAME = "DAYFLOW"
+
+    // 백업에 넣지 않는 설정 파일
     private val EXCLUDED = setOf("crash", "dayflow_autobackup")
 
-    fun prefs(ctx: Context) =
-        ctx.getSharedPreferences("dayflow_autobackup", Context.MODE_PRIVATE)
+    fun prefs(ctx: Context): android.content.SharedPreferences {
+        return ctx.getSharedPreferences("dayflow_autobackup", Context.MODE_PRIVATE)
+    }
 
+    // 복구 여부 확인이 끝난 뒤에만 백업을 저장함 (재설치 직후 빈 데이터로 덮어쓰지 않기 위해)
     fun isReady(ctx: Context): Boolean {
         return prefs(ctx).getBoolean("decided", false)
     }
@@ -1988,6 +2024,7 @@ object DataMirror {
         if (isReady(ctx)) save(ctx)
     }
 
+    @Suppress("DEPRECATION")
     private fun docsDir(): File {
         val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
         return File(docs, DIR_NAME)
@@ -2001,6 +2038,7 @@ object DataMirror {
         }
     }
 
+    // 앱의 모든 설정 저장소를 글자(JSON)로 만듦
     fun dump(ctx: Context): String {
         val root = JSONObject()
         root.put("app", "dayflow")
@@ -2058,6 +2096,7 @@ object DataMirror {
         return root.toString()
     }
 
+    // 글자(JSON)로 저장된 데이터를 앱에 다시 넣음. 성공하면 복구한 설정 파일 수, 실패하면 -1
     fun restore(ctx: Context, text: String): Int {
         return try {
             val root = JSONObject(text)
@@ -2103,52 +2142,17 @@ object DataMirror {
         }
     }
 
+    // 문서/DAYFLOW 폴더에 저장
     fun save(ctx: Context): Boolean {
-        val text = try {
-            dump(ctx)
+        val text: String
+        try {
+            text = dump(ctx)
         } catch (_: Exception) {
             return false
         }
 
         if (Build.VERSION.SDK_INT >= 29) {
-            return try {
-                val rel = Environment.DIRECTORY_DOCUMENTS + "/" + DIR_NAME + "/"
-                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-
-                var existing: Uri? = null
-                ctx.contentResolver.query(
-                    collection,
-                    arrayOf(MediaStore.Files.FileColumns._ID),
-                    MediaStore.Files.FileColumns.DISPLAY_NAME + " = ? AND " +
-                        MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?",
-                    arrayOf(FILE_NAME, rel),
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        existing = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
-                    }
-                }
-
-                val target = existing ?: ctx.contentResolver.insert(
-                    collection,
-                    ContentValues().apply {
-                        put(MediaStore.Files.FileColumns.DISPLAY_NAME, FILE_NAME)
-                        put(MediaStore.Files.FileColumns.MIME_TYPE, "application/json")
-                        put(MediaStore.Files.FileColumns.RELATIVE_PATH, rel)
-                    }
-                )
-
-                if (target == null) {
-                    false
-                } else {
-                    ctx.contentResolver.openOutputStream(target, "wt")?.use { out ->
-                        out.write(text.toByteArray(Charsets.UTF_8))
-                    }
-                    true
-                }
-            } catch (_: Exception) {
-                false
-            }
+            return saveWithMediaStore(ctx, text)
         }
 
         return try {
@@ -2161,28 +2165,60 @@ object DataMirror {
         }
     }
 
+    private fun saveWithMediaStore(ctx: Context, text: String): Boolean {
+        return try {
+            val rel = Environment.DIRECTORY_DOCUMENTS + "/" + DIR_NAME + "/"
+            val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+            var existing: Uri? = null
+            val cursor = ctx.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.Files.FileColumns._ID),
+                MediaStore.Files.FileColumns.DISPLAY_NAME + " = ? AND " +
+                    MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?",
+                arrayOf(FILE_NAME, rel),
+                null
+            )
+            if (cursor != null) {
+                try {
+                    if (cursor.moveToFirst()) {
+                        existing = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
+                    }
+                } finally {
+                    cursor.close()
+                }
+            }
+
+            var target: Uri? = existing
+            if (target == null) {
+                val values = ContentValues()
+                values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, FILE_NAME)
+                values.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/json")
+                values.put(MediaStore.Files.FileColumns.RELATIVE_PATH, rel)
+                target = ctx.contentResolver.insert(collection, values)
+            }
+
+            if (target == null) {
+                false
+            } else {
+                val out = ctx.contentResolver.openOutputStream(target, "wt")
+                if (out == null) {
+                    false
+                } else {
+                    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    true
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // 자동으로 읽을 수 있는 가장 최근 백업을 찾음 (재설치 후 접근이 막혀 있으면 null)
     fun readLatest(ctx: Context): String? {
         if (Build.VERSION.SDK_INT >= 29) {
-            try {
-                val rel = Environment.DIRECTORY_DOCUMENTS + "/" + DIR_NAME + "/"
-                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-
-                ctx.contentResolver.query(
-                    collection,
-                    arrayOf(MediaStore.Files.FileColumns._ID),
-                    MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? AND " +
-                        MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?",
-                    arrayOf("dayflow_backup%", rel),
-                    MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC"
-                )?.use { cursor ->
-                    while (cursor.moveToNext()) {
-                        val uri = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
-                        val text = readFromUri(ctx, uri)
-                        if (text != null && text.contains("\"prefs\"")) return text
-                    }
-                }
-            } catch (_: Exception) {
-            }
+            val found = readLatestFromMediaStore(ctx)
+            if (found != null) return found
         }
 
         try {
@@ -2196,11 +2232,44 @@ object DataMirror {
         return null
     }
 
+    private fun readLatestFromMediaStore(ctx: Context): String? {
+        try {
+            val rel = Environment.DIRECTORY_DOCUMENTS + "/" + DIR_NAME + "/"
+            val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+            val cursor = ctx.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.Files.FileColumns._ID),
+                MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? AND " +
+                    MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?",
+                arrayOf("dayflow_backup%", rel),
+                MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC"
+            )
+            if (cursor != null) {
+                try {
+                    while (cursor.moveToNext()) {
+                        val uri = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
+                        val text = readFromUri(ctx, uri)
+                        if (text != null && text.contains("\"prefs\"")) return text
+                    }
+                } finally {
+                    cursor.close()
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return null
+    }
+
+    // 사용자가 직접 고른 파일 읽기
     fun readFromUri(ctx: Context, uri: Uri): String? {
         return try {
-            ctx.contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
+            val stream = ctx.contentResolver.openInputStream(uri)
+            if (stream == null) {
+                null
+            } else {
+                stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }
         } catch (_: Exception) {
             null
         }
