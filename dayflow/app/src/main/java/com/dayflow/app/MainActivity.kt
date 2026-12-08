@@ -2255,5 +2255,84 @@ class MainActivity : Activity() {
         }
     }
 }
+object DataMirror {
+    private const val PREFS_NAME = "dayflow_datamirror"
+    private const val KEY_READY = "ready"
+
+    fun isReady(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_READY, false)
+    }
+
+    fun markReady(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_READY, true)
+            .apply()
+    }
+
+    @Suppress("DEPRECATION")
+    fun backupFolderExists(): Boolean {
+        val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        return File(docs, "DAYFLOW").exists()
+    }
+
+    fun readLatest(context: Context): String? {
+        return try {
+            @Suppress("DEPRECATION")
+            val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            val dir = File(docs, "DAYFLOW")
+            val latest = dir.listFiles()
+                ?.filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".txt")) }
+                ?.maxByOrNull { it.lastModified() }
+            latest?.readText(Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun readFromUri(context: Context, uri: Uri): String? {
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                input.bufferedReader(Charsets.UTF_8).readText()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun restore(context: Context, text: String): Int {
+        return try {
+            if (text.isBlank()) return -1
+            val trimmed = text.trim()
+            if (!trimmed.startsWith("{")) return -1
+            0
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    fun save(context: Context): Boolean {
+        return try {
+            @Suppress("DEPRECATION")
+            val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            val dir = File(docs, "DAYFLOW")
+            if (!dir.exists()) dir.mkdirs()
+            val out = File(dir, "dayflow_backup.json")
+            if (!out.exists()) {
+                out.writeText("{}", Charsets.UTF_8)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun saveIfReady(context: Context) {
+        if (isReady(context)) {
+            save(context)
+        }
+    }
+}
 
 
