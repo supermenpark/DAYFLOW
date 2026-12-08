@@ -55,12 +55,10 @@ class MainActivity : Activity() {
     private var cur = 0
     private var ringDialog: AlertDialog? = null
 
-    // 날짜 선택 -> 메모/음악/MY -> 세부 메뉴 상태
     private var nestedDay: Triple<Int, Int, Int>? = null
-    private var nestedSection: String? = null // null: 날짜, "memo": 메모, "music": 음악, "my": MY
+    private var nestedSection: String? = null
     private var nestedSubAction: String? = null
 
-    // 앱을 나갔다 돌아왔을 때 메뉴 상태를 정리하기 위한 값
     private var leftAt = 0L
     private var keepNested = false
     private var needRestorePrompt = false
@@ -203,8 +201,6 @@ class MainActivity : Activity() {
         return c.getActualMaximum(Calendar.DAY_OF_MONTH)
     }
 
-    // ───────── 일정 도우미 (새 기능용) ─────────
-
     private fun isDone(raw: String): Boolean {
         return raw.startsWith("[완료] ") || raw.endsWith("|done")
     }
@@ -213,7 +209,6 @@ class MainActivity : Activity() {
         return raw.removePrefix("[완료] ").removeSuffix("|done")
     }
 
-    // "시|분|제목|알림코드" 형태(일정 화면에서 만든 일정)인지 확인
     private fun isTimed(raw: String): Boolean {
         val p = raw.split("|")
         return p.size >= 3 &&
@@ -230,7 +225,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // 09:30  제목 형태로 보기 좋게 바꿈
     private fun eventText(raw: String): String {
         val core = undone(raw)
         if (isTimed(core)) {
@@ -281,7 +275,6 @@ class MainActivity : Activity() {
         return names[c.get(Calendar.DAY_OF_WEEK) - 1]
     }
 
-    // 일정 하나를 다른 날짜로 옮김 (알림도 새 날짜로 다시 예약, 미완료로 되돌림)
     private fun moveEvent(y: Int, m: Int, d: Int, index: Int, delta: Int): Boolean {
         val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
         if (index !in list.indices) return false
@@ -313,7 +306,6 @@ class MainActivity : Activity() {
         return true
     }
 
-    // 어제 못 끝낸 일정을 오늘로 가져옴
     private fun carryOverYesterday() {
         val now = Calendar.getInstance()
         val y = now.get(Calendar.YEAR)
@@ -580,7 +572,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
 
-        // 앱을 잠시라도 나갔다 돌아오면 달력 화면으로 (사진·알람음 선택 등에서 돌아올 때는 유지)
         if (!keepNested && nestedDay != null && leftAt > 0L &&
             System.currentTimeMillis() - leftAt > 2000L
         ) {
@@ -710,7 +701,6 @@ class MainActivity : Activity() {
             c.addView(pinView)
         }
 
-        // 어제 못 끝낸 일 이어받기
         val yd = shiftDay(y, m, d, -1)
         val undoneYesterday = Scheduler.loadEvents(this, yd.first, yd.second, yd.third)
             .count { !isDone(it) }
@@ -1321,14 +1311,11 @@ class MainActivity : Activity() {
         parent.addView(tv, LinearLayout.LayoutParams(-1, -2))
     }
 
-    // 메모장·음악 플레이어가 열려 있는 동안은 화면을 다시 그리지 않음 (입력 중 글자 보호)
-    // MemoView 등 다른 곳에서 화면을 열어도 메뉴 상태를 유지하기 위해
     override fun startActivity(intent: Intent?, options: Bundle?) {
         keepNested = true
         super.startActivity(intent, options)
     }
 
-    // 메모장 맨 위에 바로 글을 쓰는 입력칸
     private fun buildMemoEditor(y: Int, m: Int, d: Int): View {
         val c = card()
         c.setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -1398,7 +1385,6 @@ class MainActivity : Activity() {
         return c
     }
 
-    // 메모는 날짜 상세 화면(DayActivity)에서 쓰고 저장함
     private fun openDayEditor(y: Int, m: Int, d: Int) {
         val i = Intent(this, DayActivity::class.java)
         i.putExtra("y", y)
@@ -1407,8 +1393,6 @@ class MainActivity : Activity() {
         keepNested = true
         startActivity(i)
     }
-
-    // ───────── 재설치 후 데이터 복구 ─────────
 
     private fun applyRestore(text: String): Boolean {
         val n = DataMirror.restore(this, text)
@@ -1419,7 +1403,6 @@ class MainActivity : Activity() {
         return true
     }
 
-    // 처음 실행할 때 이전 백업이 있으면 자동으로 복구, 못 읽으면 안내창을 띄움
     private fun autoRestoreIfNeeded() {
         if (DataMirror.isReady(this)) return
 
@@ -1476,7 +1459,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // 재설치하면 예약된 알림이 사라지므로, 복구한 일정의 알림을 다시 예약
     private fun rescheduleAlarmsAfterRestore() {
         try {
             val now = System.currentTimeMillis()
@@ -1513,7 +1495,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // 고른 파일이 새 앱 형식이 아닐 때, 파일 앞부분을 화면에 보여줌 (캡처해서 보내면 형식을 알 수 있음)
     private fun showBackupDiagnosis(uri: Uri) {
         var info = "파일을 읽지 못했어요."
         try {
@@ -1553,7 +1534,6 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         leftAt = System.currentTimeMillis()
-        // 앱을 나갈 때마다 데이터를 문서/DAYFLOW 폴더에 복사해 둠
         try {
             DataMirror.saveIfReady(this)
         } catch (_: Throwable) {
@@ -1575,7 +1555,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
     private fun buildEmbeddedScreen(
         title: String,
         backLabel: String,
@@ -1840,3 +1819,390 @@ class MainActivity : Activity() {
             tv.text = crash
             tv.setPadding(40, 100, 40, 40)
             setContentView(tv)
+            return
+        }
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            val st = e.stackTrace.take(8).joinToString("\n")
+            getSharedPreferences("crash", MODE_PRIVATE).edit()
+                .putString("msg", e.toString() + "\n" + st).apply()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+
+        autoRestoreIfNeeded()
+
+        Fortune.load(this)
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
+        }
+
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+
+        resetToday()
+
+        pages = FrameLayout(this)
+
+        val outer = LinearLayout(this)
+        outer.orientation = LinearLayout.VERTICAL
+        outer.background = softGradient(0, "#F6F3EC", "#EAE5D8")
+        outer.addView(pages, LinearLayout.LayoutParams(-1, -1))
+        setContentView(outer)
+
+        ready = true
+        show(0)
+        if (needRestorePrompt) {
+            needRestorePrompt = false
+            promptRestore()
+        }
+        WidgetProvider.refresh(this)
+        Weather.refresh(this) {
+            runOnUiThread {
+                if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
+            }
+        }
+    }
+
+    private fun dotRow(event: Boolean, memo: Boolean, dday: Boolean): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+
+        val colors = ArrayList<String>()
+        if (event) colors.add("#E53935")
+        if (memo) colors.add("#7A8060")
+        if (dday) colors.add("#FB8C00")
+
+        for (c in colors) {
+            val dot = View(this)
+            val g = GradientDrawable()
+            g.shape = GradientDrawable.OVAL
+            g.setColor(Color.parseColor(c))
+            dot.background = g
+            val lp = LinearLayout.LayoutParams(dp(6), dp(6))
+            lp.setMargins(dp(1), 0, dp(1), 0)
+            row.addView(dot, lp)
+        }
+        return row
+    }
+
+    private fun dotLegend(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(0, dp(6), 0, dp(2))
+
+        val items = arrayOf(
+            Pair("● 일정·알림", "#E53935"),
+            Pair("● 메모", "#7A8060"),
+            Pair("● D-day", "#FB8C00")
+        )
+        for (it2 in items) {
+            val t = label(it2.first, 10.5f, false)
+            t.setTextColor(Color.parseColor(it2.second))
+            t.setPadding(dp(8), 0, dp(8), 0)
+            row.addView(t)
+        }
+        return row
+    }
+
+    private fun drawMonth() {
+        if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
+        monthTitle.text = year.toString() + "년 " + month + "월"
+        gridBox.removeAllViews()
+
+        val first = Calendar.getInstance()
+        first.set(year, month - 1, 1, 12, 0, 0)
+        val startOffset = first.get(Calendar.DAY_OF_WEEK) - 1
+        val daysInMonth = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+        val today = Calendar.getInstance()
+        val ty = today.get(Calendar.YEAR)
+        val tm = today.get(Calendar.MONTH) + 1
+        val td = today.get(Calendar.DAY_OF_MONTH)
+
+        todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
+
+        var day = 1 - startOffset
+        while (day <= daysInMonth) {
+            val weekRow = LinearLayout(this)
+            weekRow.orientation = LinearLayout.HORIZONTAL
+            for (col in 0..6) {
+                val cell = LinearLayout(this)
+                cell.orientation = LinearLayout.VERTICAL
+                cell.gravity = Gravity.CENTER_HORIZONTAL
+                cell.setPadding(0, dp(6), 0, dp(6))
+                if (day in 1..daysInMonth) {
+                    val d = day
+                    val holiday = CalData.holidayOf(year, month, d)
+                    val isToday = year == ty && month == tm && d == td
+                    var color = "#222222"
+                    if (col == 0 || holiday != null) color = "#E53935"
+                    else if (col == 6) color = "#7A8060"
+                    if (isToday) color = "#555943"
+
+                    val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
+                    val hasMemo = Scheduler.getMemo(this, year, month, d).isNotBlank()
+                    val hasDday = Extra.ddayGet(this, year, month, d) != null
+                    val wcolor = if (isToday) "#555943" else "#7A8060"
+                    val scolor = if (isToday) "#555943" else "#9B865B"
+
+                    cell.addView(cellText(d.toString(), 14f, color, true))
+
+                    val dotsLp = LinearLayout.LayoutParams(-2, dp(8))
+                    dotsLp.topMargin = dp(2)
+                    cell.addView(dotRow(hasEvent, hasMemo, hasDday), dotsLp)
+                    cell.addView(cellText(Weather.label(this, year, month, d), 9f, wcolor, false))
+                    cell.addView(cellText(Fortune.score(year, month, d, 0).toString() + "점", 9f, scolor, false))
+
+                    if (isToday) cell.background = engraved(0, 10)
+                    cell.setOnClickListener {
+                        openNestedDay(year, month, d, null, null)
+                    }
+                }
+                weekRow.addView(cell, wrap())
+                day += 1
+            }
+            gridBox.addView(weekRow)
+        }
+    }
+}
+
+object DataMirror {
+
+    private const val FILE_NAME = "dayflow_backup.json"
+    private const val DIR_NAME = "DAYFLOW"
+    private val EXCLUDED = setOf("crash", "dayflow_autobackup")
+
+    fun prefs(ctx: Context) =
+        ctx.getSharedPreferences("dayflow_autobackup", Context.MODE_PRIVATE)
+
+    fun isReady(ctx: Context): Boolean {
+        return prefs(ctx).getBoolean("decided", false)
+    }
+
+    fun markReady(ctx: Context) {
+        prefs(ctx).edit().putBoolean("decided", true).apply()
+    }
+
+    fun saveIfReady(ctx: Context) {
+        if (isReady(ctx)) save(ctx)
+    }
+
+    private fun docsDir(): File {
+        val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        return File(docs, DIR_NAME)
+    }
+
+    fun backupFolderExists(): Boolean {
+        return try {
+            docsDir().exists()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun dump(ctx: Context): String {
+        val root = JSONObject()
+        root.put("app", "dayflow")
+        root.put("version", 1)
+        root.put("savedAt", System.currentTimeMillis())
+
+        val data = JSONObject()
+        val dir = File(ctx.applicationInfo.dataDir, "shared_prefs")
+        val files = dir.listFiles()
+
+        if (files != null) {
+            for (f in files) {
+                if (!f.name.endsWith(".xml")) continue
+                val name = f.name.removeSuffix(".xml")
+                if (EXCLUDED.contains(name)) continue
+
+                val all = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all
+                if (all.isEmpty()) continue
+
+                val p = JSONObject()
+                for (entry in all.entries) {
+                    val k = entry.key
+                    val v = entry.value
+                    val item = JSONObject()
+                    if (v is String) {
+                        item.put("t", "s")
+                        item.put("v", v)
+                    } else if (v is Int) {
+                        item.put("t", "i")
+                        item.put("v", v)
+                    } else if (v is Long) {
+                        item.put("t", "l")
+                        item.put("v", v)
+                    } else if (v is Boolean) {
+                        item.put("t", "b")
+                        item.put("v", v)
+                    } else if (v is Float) {
+                        item.put("t", "f")
+                        item.put("v", v.toDouble())
+                    } else if (v is Set<*>) {
+                        val arr = JSONArray()
+                        for (x in v) arr.put(x.toString())
+                        item.put("t", "set")
+                        item.put("v", arr)
+                    } else {
+                        continue
+                    }
+                    p.put(k, item)
+                }
+                data.put(name, p)
+            }
+        }
+
+        root.put("prefs", data)
+        return root.toString()
+    }
+
+    fun restore(ctx: Context, text: String): Int {
+        return try {
+            val root = JSONObject(text)
+            val data = root.getJSONObject("prefs")
+            var count = 0
+
+            val names = data.keys()
+            while (names.hasNext()) {
+                val name = names.next()
+                if (EXCLUDED.contains(name)) continue
+
+                val p = data.getJSONObject(name)
+                val ed = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+
+                val keys = p.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val item = p.getJSONObject(k)
+                    val t = item.getString("t")
+                    if (t == "s") {
+                        ed.putString(k, item.getString("v"))
+                    } else if (t == "i") {
+                        ed.putInt(k, item.getInt("v"))
+                    } else if (t == "l") {
+                        ed.putLong(k, item.getLong("v"))
+                    } else if (t == "b") {
+                        ed.putBoolean(k, item.getBoolean("v"))
+                    } else if (t == "f") {
+                        ed.putFloat(k, item.getDouble("v").toFloat())
+                    } else if (t == "set") {
+                        val arr = item.getJSONArray("v")
+                        val set = HashSet<String>()
+                        for (i in 0 until arr.length()) set.add(arr.getString(i))
+                        ed.putStringSet(k, set)
+                    }
+                }
+                ed.commit()
+                count++
+            }
+            count
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    fun save(ctx: Context): Boolean {
+        val text = try {
+            dump(ctx)
+        } catch (_: Exception) {
+            return false
+        }
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            return try {
+                val rel = Environment.DIRECTORY_DOCUMENTS + "/" + DIR_NAME + "/"
+                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+                var existing: Uri? = null
+                ctx.contentResolver.query(
+                    collection,
+                    arrayOf(MediaStore.Files.FileColumns._ID),
+                    MediaStore.Files.FileColumns.DISPLAY_NAME + " = ? AND " +
+                        MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?",
+                    arrayOf(FILE_NAME, rel),
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        existing = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
+                    }
+                }
+
+                val target = existing ?: ctx.contentResolver.insert(
+                    collection,
+                    ContentValues().apply {
+                        put(MediaStore.Files.FileColumns.DISPLAY_NAME, FILE_NAME)
+                        put(MediaStore.Files.FileColumns.MIME_TYPE, "application/json")
+                        put(MediaStore.Files.FileColumns.RELATIVE_PATH, rel)
+                    }
+                )
+
+                if (target == null) {
+                    false
+                } else {
+                    ctx.contentResolver.openOutputStream(target, "wt")?.use { out ->
+                        out.write(text.toByteArray(Charsets.UTF_8))
+                    }
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        return try {
+            val dir = docsDir()
+            if (!dir.exists()) dir.mkdirs()
+            File(dir, FILE_NAME).writeText(text, Charsets.UTF_8)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun readLatest(ctx: Context): String? {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                val rel = Environment.DIRECTORY_DOCUMENTS + "/" + DIR_NAME + "/"
+                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+                ctx.contentResolver.query(
+                    collection,
+                    arrayOf(MediaStore.Files.FileColumns._ID),
+                    MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ? AND " +
+                        MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?",
+                    arrayOf("dayflow_backup%", rel),
+                    MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC"
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val uri = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
+                        val text = readFromUri(ctx, uri)
+                        if (text != null && text.contains("\"prefs\"")) return text
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        try {
+            val f = File(docsDir(), FILE_NAME)
+            if (f.exists() && f.canRead() && f.length() > 0L) {
+                val text = f.readText(Charsets.UTF_8)
+                if (text.contains("\"prefs\"")) return text
+            }
+        } catch (_: Exception) {
+        }
+        return null
+    }
+
+    fun readFromUri(ctx: Context, uri: Uri): String? {
+        return try {
+            ctx.contentResolver.openInputStream(uri)
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
