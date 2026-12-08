@@ -126,11 +126,11 @@ class MainActivity : Activity() {
         val bottom: String
         val edge: String
         when (tint) {
-            0 -> { top = "#D3E2F8"; bottom = "#EAF2FD"; edge = "#B7CBEA" }
-            1 -> { top = "#D8E6F7"; bottom = "#EEF5FC"; edge = "#BCD0E8" }
-            2 -> { top = "#DCE3F3"; bottom = "#F0F3FB"; edge = "#C2CBE3" }
-            3 -> { top = "#D5E4EE"; bottom = "#ECF4F8"; edge = "#B9CCDA" }
-            else -> { top = "#DDE3EC"; bottom = "#F2F5F9"; edge = "#C5CED9" }
+            0 -> { top = "#F1EBDD"; bottom = "#FBF8F0"; edge = "#D8CCB4" }
+            1 -> { top = "#EEE7D8"; bottom = "#FAF7EF"; edge = "#D7CBB3" }
+            2 -> { top = "#E8E3D5"; bottom = "#F8F5ED"; edge = "#D2C7AE" }
+            3 -> { top = "#E9E5D8"; bottom = "#F8F5ED"; edge = "#D5CBB6" }
+            else -> { top = "#E7E2D6"; bottom = "#F7F4EC"; edge = "#D4CBB8" }
         }
         val r = dp(radiusDp).toFloat()
 
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
 
         val innerShadow = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.argb(38, 70, 100, 150), Color.TRANSPARENT)
+            intArrayOf(Color.argb(32, 100, 91, 65), Color.TRANSPARENT)
         )
         innerShadow.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
 
@@ -162,7 +162,7 @@ class MainActivity : Activity() {
 
     private fun styleButton(v: TextView, tint: Int, radiusDp: Int = 14) {
         v.background = engraved(tint, radiusDp)
-        v.setTextColor(Color.parseColor("#1F3A68"))
+        v.setTextColor(Color.parseColor("#555943"))
         v.setShadowLayer(1f, 0f, 1f, Color.WHITE)
         v.isAllCaps = false
         v.elevation = 0f
@@ -668,7 +668,7 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = round("#FFFFFF", 18)
+        c.background = softGradient(18, "#FBF8F0", "#F0EBDD", "#D8CCB4")
         c.elevation = dp(4).toFloat()
         c.setPadding(dp(16), dp(14), dp(16), dp(14))
         return c
@@ -699,13 +699,13 @@ class MainActivity : Activity() {
 
         val c = card()
         val h = label("📌 오늘 일정 & D-day", 15f, true)
-        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setTextColor(Color.parseColor("#555943"))
         c.addView(h)
 
         val ddayText = Extra.ddayNext(this) ?: Extra.ddayGet(this, y, m, d)
         if (ddayText != null) {
             val pinView = label("D-day · $ddayText", 13f, true)
-            pinView.setTextColor(Color.parseColor("#6A3DE8"))
+            pinView.setTextColor(Color.parseColor("#9B865B"))
             pinView.setPadding(0, dp(6), 0, dp(2))
             c.addView(pinView)
         }
@@ -725,7 +725,7 @@ class MainActivity : Activity() {
         val todayEvents = Scheduler.loadEvents(this, y, m, d)
         if (todayEvents.isEmpty()) {
             val emptyView = label("오늘 등록된 일정이 없어요. 눌러서 바로 추가해 보세요.", 13f, false)
-            emptyView.setTextColor(Color.parseColor("#6B7A90"))
+            emptyView.setTextColor(Color.parseColor("#827D70"))
             emptyView.setPadding(0, dp(6), 0, 0)
             c.addView(emptyView)
         } else {
@@ -738,15 +738,14 @@ class MainActivity : Activity() {
                 12.5f,
                 true
             )
-            progressLabel.setTextColor(Color.parseColor("#4F6487"))
+            progressLabel.setTextColor(Color.parseColor("#777365"))
             progressLabel.setPadding(0, dp(8), 0, dp(4))
             c.addView(progressLabel)
 
             val bar = LinearLayout(this)
             bar.orientation = LinearLayout.HORIZONTAL
-            bar.background = round("#E3E9F2", 4)
-            val fill = View(this)
-            fill.background = round("#6A8FD8", 4)
+            bar.background = round("#E8E2D4", 4)
+            val fill = View(this)            fill.background = round("#8B8D68", 4)
             bar.addView(fill, LinearLayout.LayoutParams(0, dp(8), doneCount.toFloat()))
             bar.addView(View(this), LinearLayout.LayoutParams(0, dp(8), (total - doneCount).toFloat()))
             c.addView(bar, LinearLayout.LayoutParams(-1, dp(8)))
@@ -758,13 +757,13 @@ class MainActivity : Activity() {
                     13.5f,
                     !done
                 )
-                itemView.setTextColor(Color.parseColor(if (done) "#9AA6B8" else "#26364A"))
+                itemView.setTextColor(Color.parseColor(if (done) "#A7A092" else "#454438"))
                 itemView.setPadding(0, dp(5), 0, 0)
                 c.addView(itemView)
             }
             if (todayEvents.size > 3) {
                 val moreView = label("외 ${todayEvents.size - 3}건 더 보기", 12f, false)
-                moreView.setTextColor(Color.parseColor("#6B7A90"))
+                moreView.setTextColor(Color.parseColor("#827D70"))
                 moreView.setPadding(0, dp(4), 0, 0)
                 c.addView(moreView)
             }
@@ -784,7 +783,7 @@ class MainActivity : Activity() {
 
         val c = card()
         val h = label("🗓 앞으로 7일", 15f, true)
-        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setTextColor(Color.parseColor("#555943"))
         c.addView(h)
 
         var any = false
@@ -801,7 +800,7 @@ class MainActivity : Activity() {
                 13.5f,
                 false
             )
-            line.setTextColor(Color.parseColor("#26364A"))
+            line.setTextColor(Color.parseColor("#454438"))
             line.setPadding(0, dp(8), 0, 0)
             line.setOnClickListener {
                 openNestedDay(t.first, t.second, t.third, null)
@@ -811,7 +810,7 @@ class MainActivity : Activity() {
 
         if (!any) {
             val empty = label("앞으로 7일 동안 예정된 일정이 없어요", 13f, false)
-            empty.setTextColor(Color.parseColor("#6B7A90"))
+            empty.setTextColor(Color.parseColor("#827D70"))
             empty.setPadding(0, dp(6), 0, 0)
             c.addView(empty)
         }
@@ -838,7 +837,7 @@ class MainActivity : Activity() {
         val a = label(if (Fortune.label.isEmpty()) "오늘의 운세(재미용)" else Fortune.label, 13f, false)
         a.setTextColor(Color.parseColor("#666666"))
         val b = label(Fortune.score(y, m, d, 0).toString() + "점", 24f, true)
-        b.setTextColor(Color.parseColor("#6A3DE8"))
+        b.setTextColor(Color.parseColor("#9B865B"))
         f.addView(a)
         f.addView(b)
         c.addView(f, LinearLayout.LayoutParams(-2, -2))
@@ -852,7 +851,7 @@ class MainActivity : Activity() {
         val d = now.get(Calendar.DAY_OF_MONTH)
         val c = card()
         val h = label("🔮 오늘의 운세 한마디 (재미용)", 15f, true)
-        h.setTextColor(Color.parseColor("#26364A"))
+        h.setTextColor(Color.parseColor("#454438"))
         c.addView(h)
         val b = label(Fortune.today(y, m, d), 14f, false)
         b.setTextColor(Color.parseColor("#333333"))
@@ -871,7 +870,7 @@ class MainActivity : Activity() {
     private fun briefCard(): View {
         val c = card()
         val h = label("📋 오늘의 브리핑", 15f, true)
-        h.setTextColor(Color.parseColor("#26364A"))
+        h.setTextColor(Color.parseColor("#454438"))
         c.addView(h)
         var text = Extra.brief(this)
         val tl = Terms.line()
@@ -907,12 +906,12 @@ class MainActivity : Activity() {
         box.stateListAnimator = null
 
         val t = label(title, 14f, true)
-        t.setTextColor(Color.parseColor("#1F3A68"))
+        t.setTextColor(Color.parseColor("#555943"))
         box.addView(t)
 
         if (subtitle.isNotEmpty()) {
             val s = label(subtitle, 11.5f, false)
-            s.setTextColor(Color.parseColor("#4F6487"))
+            s.setTextColor(Color.parseColor("#777365"))
             s.setPadding(0, dp(3), 0, 0)
             box.addView(s)
         }
@@ -926,7 +925,7 @@ class MainActivity : Activity() {
 
         val outerCard = LinearLayout(this)
         outerCard.orientation = LinearLayout.VERTICAL
-        outerCard.background = softGradient(22, "#FFFFFF", "#EEF2F8", "#CBD6E6")
+        outerCard.background = softGradient(22, "#FBF8F0", "#F0EBDD", "#D5C9AE")
         outerCard.elevation = dp(6).toFloat()
         outerCard.setPadding(dp(14), dp(14), dp(14), dp(20))
 
@@ -971,7 +970,7 @@ class MainActivity : Activity() {
             else -> "${y}년 ${m}월 ${d}일"
         }
         val header = label(titleText, 16f, true)
-        header.setTextColor(Color.parseColor("#1F3A68"))
+        header.setTextColor(Color.parseColor("#555943"))
         header.setPadding(dp(10), 0, dp(8), 0)
         topBar.addView(header, wrap())
 
@@ -1000,13 +999,13 @@ class MainActivity : Activity() {
             else -> "달력 > ${m}/${d} > $sectionKo > $subKo"
         }
         val pathLabel = label(pathStr, 11.5f, false)
-        pathLabel.setTextColor(Color.parseColor("#6B7A90"))
+        pathLabel.setTextColor(Color.parseColor("#827D70"))
         pathLabel.setPadding(dp(2), dp(8), 0, dp(10))
         outerCard.addView(pathLabel)
 
         val innerFrame = LinearLayout(this)
         innerFrame.orientation = LinearLayout.VERTICAL
-        innerFrame.background = round("#FFFFFF", 18)
+        innerFrame.background = round("#FBF8F0", 18)
         innerFrame.elevation = dp(3).toFloat()
         innerFrame.setPadding(dp(14), dp(14), dp(14), dp(14))
         outerCard.addView(innerFrame, LinearLayout.LayoutParams(-1, -2))
@@ -1036,7 +1035,7 @@ class MainActivity : Activity() {
         if (dday != null) meta.append("\n📌 D-day: $dday")
 
         val metaView = label(meta.toString(), 13.5f, false)
-        metaView.setTextColor(Color.parseColor("#26364A"))
+        metaView.setTextColor(Color.parseColor("#454438"))
         metaView.setLineSpacing(0f, 1.25f)
         metaView.setPadding(0, 0, 0, dp(10))
         box.addView(metaView)
@@ -1046,14 +1045,14 @@ class MainActivity : Activity() {
             12.5f,
             true
         )
-        evTitle.setTextColor(Color.parseColor("#1F3A68"))
+        evTitle.setTextColor(Color.parseColor("#555943"))
         evTitle.setPadding(0, 0, 0, dp(6))
         box.addView(evTitle)
 
         if (events.isNotEmpty()) {
             val evListBox = LinearLayout(this)
             evListBox.orientation = LinearLayout.VERTICAL
-            evListBox.background = round("#F5F8FC", 12)
+            evListBox.background = round("#F8F5ED", 12)
             evListBox.setPadding(dp(10), dp(8), dp(10), dp(8))
 
             events.forEachIndexed { idx, raw ->
@@ -1063,7 +1062,7 @@ class MainActivity : Activity() {
                     13f,
                     !done
                 )
-                rowTv.setTextColor(Color.parseColor(if (done) "#9AA6B8" else "#26364A"))
+                rowTv.setTextColor(Color.parseColor(if (done) "#A7A092" else "#454438"))
                 rowTv.setPadding(dp(4), dp(6), dp(4), dp(6))
                 rowTv.setOnClickListener {
                     handleEventTap(y, m, d, idx, raw)
@@ -1085,7 +1084,7 @@ class MainActivity : Activity() {
         box.addView(quickAddBtn, LinearLayout.LayoutParams(-1, -2))
 
         val guide = label("메뉴를 선택하세요", 12.5f, true)
-        guide.setTextColor(Color.parseColor("#6B7A90"))
+        guide.setTextColor(Color.parseColor("#827D70"))
         guide.setPadding(0, dp(12), 0, dp(8))
         box.addView(guide)
 
@@ -1126,7 +1125,7 @@ class MainActivity : Activity() {
 
         if (!isSubActive) {
             val h = label("메모 메뉴", 14f, true)
-            h.setTextColor(Color.parseColor("#1F3A68"))
+            h.setTextColor(Color.parseColor("#555943"))
             h.setPadding(0, 0, 0, dp(10))
             box.addView(h)
 
@@ -1161,7 +1160,7 @@ class MainActivity : Activity() {
             switchBar.setPadding(0, 0, 0, dp(8))
 
             val infoTv = label("📝 메모장", 14f, true)
-            infoTv.setTextColor(Color.parseColor("#1F3A68"))
+            infoTv.setTextColor(Color.parseColor("#555943"))
             switchBar.addView(infoTv, wrap())
 
             val toggleBtn = label("메모 메뉴", 12f, true)
@@ -1186,7 +1185,7 @@ class MainActivity : Activity() {
 
     private fun buildMusicFrameContent(box: LinearLayout) {
         val h = label("음악 메뉴", 14f, true)
-        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setTextColor(Color.parseColor("#555943"))
         h.setPadding(0, 0, 0, dp(10))
         box.addView(h)
 
@@ -1209,7 +1208,7 @@ class MainActivity : Activity() {
 
     private fun buildMyFrameContent(box: LinearLayout) {
         val h = label("MY 메뉴", 14f, true)
-        h.setTextColor(Color.parseColor("#1F3A68"))
+        h.setTextColor(Color.parseColor("#555943"))
         h.setPadding(0, 0, 0, dp(10))
         box.addView(h)
 
@@ -1234,7 +1233,7 @@ class MainActivity : Activity() {
             if (nestedSubAction == key) {
                 val panel = LinearLayout(this)
                 panel.orientation = LinearLayout.VERTICAL
-                panel.background = round("#F5F8FC", 14)
+                panel.background = round("#F8F5ED", 14)
                 panel.setPadding(dp(12), dp(10), dp(12), dp(10))
                 val plp = LinearLayout.LayoutParams(-1, -2)
                 plp.topMargin = dp(6)
@@ -1315,7 +1314,7 @@ class MainActivity : Activity() {
 
     private fun addPanelItem(parent: LinearLayout, text: String, onClick: () -> Unit) {
         val tv = label(text, 13f, true)
-        tv.setTextColor(Color.parseColor("#26364A"))
+        tv.setTextColor(Color.parseColor("#454438"))
         tv.setPadding(dp(6), dp(9), dp(6), dp(9))
         tv.setOnClickListener { onClick() }
         parent.addView(tv, LinearLayout.LayoutParams(-1, -2))
@@ -1338,7 +1337,7 @@ class MainActivity : Activity() {
         titleRow.gravity = Gravity.CENTER_VERTICAL
 
         val dateLabel = label("✏️ ${y}년 ${m}월 ${d}일 메모", 14f, true)
-        dateLabel.setTextColor(Color.parseColor("#1F3A68"))
+        dateLabel.setTextColor(Color.parseColor("#555943"))
         titleRow.addView(dateLabel, wrap())
 
         val dateBtn = label("날짜 변경", 12f, true)
@@ -1367,8 +1366,8 @@ class MainActivity : Activity() {
         input.gravity = Gravity.TOP or Gravity.START
         input.textSize = 15f
         input.setTextColor(Color.parseColor("#222222"))
-        input.setHintTextColor(Color.parseColor("#9AA6B8"))
-        input.background = round("#F5F8FC", 12)
+        input.setHintTextColor(Color.parseColor("#A7A092"))
+        input.background = round("#F8F5ED", 12)
         input.setPadding(dp(12), dp(10), dp(12), dp(10))
         val ilp = LinearLayout.LayoutParams(-1, -2)
         ilp.topMargin = dp(8)
@@ -1493,7 +1492,6 @@ class MainActivity : Activity() {
                     if (!isTimed(core)) continue
                     val p = core.split("|")
                     if (p.size <= 3) continue
-
                     val h = p[0].trim().toInt()
                     val mi = p[1].trim().toInt()
                     for (cd in p[3].split(",")) {
@@ -1602,7 +1600,7 @@ class MainActivity : Activity() {
         bar.addView(back)
 
         val titleView = label(title, 16f, true)
-        titleView.setTextColor(Color.parseColor("#1F3A68"))
+        titleView.setTextColor(Color.parseColor("#555943"))
         titleView.setPadding(dp(10), 0, dp(8), 0)
         bar.addView(titleView, wrap())
 
@@ -1667,7 +1665,7 @@ class MainActivity : Activity() {
         head.addView(prev)
         monthTitle = label("", 19f, true)
         monthTitle.gravity = Gravity.CENTER
-        monthTitle.setTextColor(Color.parseColor("#1F3A68"))
+        monthTitle.setTextColor(Color.parseColor("#555943"))
         monthTitle.setOnClickListener { pickYearMonth() }
         head.addView(monthTitle, wrap())
 
@@ -1724,7 +1722,7 @@ class MainActivity : Activity() {
         for (i in 0..6) {
             var color = "#444444"
             if (i == 0) color = "#E53935"
-            if (i == 6) color = "#1976D2"
+            if (i == 6) color = "#7A8060"
             val w = cellText(names[i], 13f, color, true)
             w.setPadding(0, dp(10), 0, dp(10))
             week.addView(w, wrap())
@@ -1866,7 +1864,7 @@ class MainActivity : Activity() {
 
         val outer = LinearLayout(this)
         outer.orientation = LinearLayout.VERTICAL
-        outer.background = softGradient(0, "#F6F3EC", "#E3E7EE")
+        outer.background = softGradient(0, "#F6F3EC", "#EAE5D8")
         outer.addView(pages, LinearLayout.LayoutParams(-1, -1))
         setContentView(outer)
 
@@ -1892,7 +1890,7 @@ class MainActivity : Activity() {
 
         val colors = ArrayList<String>()
         if (event) colors.add("#E53935")
-        if (memo) colors.add("#1E88E5")
+        if (memo) colors.add("#7A8060")
         if (dday) colors.add("#FB8C00")
 
         for (c in colors) {
@@ -1916,7 +1914,7 @@ class MainActivity : Activity() {
 
         val items = arrayOf(
             Pair("● 일정·알림", "#E53935"),
-            Pair("● 메모", "#1E88E5"),
+            Pair("● 메모", "#7A8060"),
             Pair("● D-day", "#FB8C00")
         )
         for (it2 in items) {
@@ -1960,14 +1958,14 @@ class MainActivity : Activity() {
                     val isToday = year == ty && month == tm && d == td
                     var color = "#222222"
                     if (col == 0 || holiday != null) color = "#E53935"
-                    else if (col == 6) color = "#1976D2"
-                    if (isToday) color = "#1F3A68"
+                    else if (col == 6) color = "#7A8060"
+                    if (isToday) color = "#555943"
 
                     val hasEvent = Scheduler.loadEvents(this, year, month, d).isNotEmpty()
                     val hasMemo = Scheduler.getMemo(this, year, month, d).isNotBlank()
                     val hasDday = Extra.ddayGet(this, year, month, d) != null
-                    val wcolor = if (isToday) "#1F3A68" else "#1976D2"
-                    val scolor = if (isToday) "#1F3A68" else "#7A5AE0"
+                    val wcolor = if (isToday) "#555943" else "#7A8060"
+                    val scolor = if (isToday) "#555943" else "#9B865B"
 
                     cell.addView(cellText(d.toString(), 14f, color, true))
 
