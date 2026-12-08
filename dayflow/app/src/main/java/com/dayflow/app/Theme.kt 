@@ -1,0 +1,51 @@
+
+package com.dayflow.app
+
+import android.content.Context
+
+object Theme {
+
+    // DAYFLOW 프리미엄 포레스트 테마
+    val names = arrayOf("포레스트", "샴페인", "아이보리", "세이지", "딥그린")
+
+    val bgColors = arrayOf(
+        "#F3F0E6",
+        "#F5F0E5",
+        "#FFFDF6",
+        "#EEF0E7",
+        "#E9E8DD"
+    )
+
+    val cardColors = arrayOf(
+        "#FFFEFA",
+        "#FFFDF8",
+        "#FFFFFF",
+        "#F9FAF5",
+        "#F5F4EB"
+    )
+
+    val inkColor = "#343A30"
+    val oliveColor = "#626B4F"
+    val goldColor = "#B49A62"
+    val mutedColor = "#858477"
+    val borderColor = "#DED9C9"
+    val deepGreen = "#29382F"
+
+    private fun prefs(c: Context) =
+        c.getSharedPreferences("dayflow_theme", Context.MODE_PRIVATE)
+
+    fun get(c: Context): Int {
+        val value = prefs(c).getInt("idx", 0)
+        return value.coerceIn(0, names.lastIndex)
+    }
+
+    fun set(c: Context, idx: Int) {
+        prefs(c).edit()
+            .putInt("idx", idx.coerceIn(0, names.lastIndex))
+            .apply()
+    }
+
+    fun bg(c: Context): String = bgColors[get(c)]
+
+    fun card(c: Context): String = cardColors[get(c)]
+}
