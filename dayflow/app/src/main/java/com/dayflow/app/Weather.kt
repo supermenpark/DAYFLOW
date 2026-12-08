@@ -1,109 +1,249 @@
+
 package com.dayflow.app
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.Executors
 
 object Weather {
 
-    val names = arrayOf("서울", "부산", "대구", "인천", "광주", "대전", "울산", "수원", "제주", "강릉", "전주", "창원")
-    private val lats = doubleArrayOf(37.57, 35.18, 35.87, 37.46, 35.16, 36.35, 35.54, 37.26, 33.50, 37.75, 35.82, 35.23)
-    private val lons = doubleArrayOf(126.98, 129.08, 128.60, 126.71, 126.85, 127.38, 129.31, 127.03, 126.53, 128.88, 127.15, 128.68)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor()
 
-    private fun prefs(c: Context) =
-        c.getSharedPreferences("dayflow_weather", Context.MODE_PRIVATE)
+    private const val PREF_NAME = "dayflow_weather"
+    private const val KEY_CITY = "selected_city"
+    private const val KEY_DATA = "weather_data"
+    private const val KEY_TIME = "weather_time"
 
-    fun city(c: Context): Int {
-        val v = prefs(c).getInt("city", 1)
-        return if (v in names.indices) v else 1
-    }
+    val names = arrayOf(
+        "서울", "부산", "대구", "인천",
+        "광주", "대전", "울산", "수원",
+        "제주", "강릉", "전주", "창원"
+    )
 
-    fun setCity(c: Context, i: Int) {
-        prefs(c).edit().putInt("city", i).putString("data", "").putLong("time", 0L).apply()
-    }
+    private val lats = doubleArrayOf(
+        37.57, 35.18, 35.87, 37.46,
+        35.16, 36.35, 35.54, 37.26,
+        33.50, 37.75, 35.82, 35.23
+    )
 
-    private fun key(y: Int, m: Int, d: Int): String {
-        return String.format("%04d-%02d-%02d", y, m, d)
-    }
+    private val lons = doubleArrayOf(
+        126.98, 129.08, 128.60, 126.71,
+        126.85, 127.38, 129.31, 127.00,
+        126.53, 128.88, 127.15, 128.68
+    )
 
-    private fun name(code: Int): String {
-        if (code == 0) return "맑음"
-        if (code <= 3) return "구름"
-        if (code == 45 || code == 48) return "안개"
-        if (code in 51..67) return "비"
-        if (code in 71..77) return "눈"
-        if (code in 80..82) return "소나기"
-        if (code >= 95) return "뇌우"
-        return "흐림"
-    }
-
-    private fun icon(code: Int): String {
-        if (code == 0) return "☀"
-        if (code <= 3) return "⛅"
-        if (code == 45 || code == 48) return "🌫"
-        if (code in 51..67 || code in 80..82) return "☔"
-        if (code in 71..77) return "❄"
-        if (code >= 95) return "⚡"
-        return "☁"
-    }
-
-    private fun line(c: Context, y: Int, m: Int, d: Int): List<String>? {
-        val raw = prefs(c).getString("data", "") ?: ""
-        val k = key(y, m, d)
-        for (l in raw.split("\n")) {
-            if (l.startsWith(k + "|")) return l.split("|")
+    data class WeatherInfo(
+        val city: String,
+        val temperature: String,
+        val description: String,
+        val humidity: String,
+        val wind: String,
+        val high: String,
+        val low: String
+    ) {
+        fun summary(): String {
+            return "$temperature · $description"
         }
-        return null
-    }
 
-    fun label(c: Context, y: Int, m: Int, d: Int): String {
-        val p = line(c, y, m, d) ?: return " "
-        if (p.size < 4) return " "
-        val code = p[1].toIntOrNull() ?: return " "
-        return icon(code) + p[2] + "°"
-    }
+        fun detail(): String {
+            return "$city  $temperature\n$description\n최고 $high / 최저 $low\n습도 $humidity · 바람 $wind"
+        }
 
-    fun detail(c: Context, y: Int, m: Int, d: Int): String {
-        val p = line(c, y, m, d) ?: return "예보 없음 (오늘부터 16일 이내만 제공)"
-        if (p.size < 4) return "예보 없음"
-        val code = p[1].toIntOrNull() ?: 0
-        return name(code) + "  최고 " + p[2] + "° / 최저 " + p[3] + "°  (" + names[city(c)] + ")"
-    }
-
-    fun refresh(c: Context, done: () -> Unit) {
-        val last = prefs(c).getLong("time", 0L)
-        if (System.currentTimeMillis() - last < 30 * 60 * 1000L) return
-        val ci = city(c)
-        Thread {
-            try {
-                val u = "https://api.open-meteo.com/v1/forecast?latitude=" + lats[ci].toString() +
-                    "&longitude=" + lons[ci].toString() +
-                    "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-                    "&timezone=Asia%2FSeoul&forecast_days=16"
-                val con = URL(u).openConnection() as HttpURLConnection
-                con.connectTimeout = 8000
-                con.readTimeout = 8000
-                val text = con.inputStream.bufferedReader().readText()
-                con.disconnect()
-                val daily = JSONObject(text).getJSONObject("daily")
-                val t = daily.getJSONArray("time")
-                val w = daily.getJSONArray("weather_code")
-                val mx = daily.getJSONArray("temperature_2m_max")
-                val mn = daily.getJSONArray("temperature_2m_min")
-                val sb = StringBuilder()
-                for (i in 0 until t.length()) {
-                    sb.append(t.getString(i)).append("|").append(w.getInt(i)).append("|")
-                    sb.append(Math.round(mx.getDouble(i))).append("|")
-                    sb.append(Math.round(mn.getDouble(i))).append("\n")
-                }
-                if (city(c) == ci) {
-                    prefs(c).edit().putString("data", sb.toString())
-                        .putLong("time", System.currentTimeMillis()).apply()
-                    done()
-                }
-            } catch (e: Exception) {
+        fun toJson(): JSONObject {
+            return JSONObject().apply {
+                put("city", city)
+                put("temperature", temperature)
+                put("description", description)
+                put("humidity", humidity)
+                put("wind", wind)
+                put("high", high)
+                put("low", low)
             }
-        }.start()
+        }
+
+        companion object {
+            fun fromJson(json: JSONObject): WeatherInfo {
+                return WeatherInfo(
+                    city = json.optString("city", "지역"),
+                    temperature = json.optString("temperature", "--°"),
+                    description = json.optString("description", "날씨 확인 중"),
+                    humidity = json.optString("humidity", "--%"),
+                    wind = json.optString("wind", "-- m/s"),
+                    high = json.optString("high", "--°"),
+                    low = json.optString("low", "--°")
+                )
+            }
+        }
+    }
+
+    fun city(context: Context): String {
+        val prefs = context.getSharedPreferences(
+            PREF_NAME, Context.MODE_PRIVATE
+        )
+        return prefs.getString(KEY_CITY, "부산") ?: "부산"
+    }
+
+    fun setCity(context: Context, city: String) {
+        if (city !in names) return
+
+        context.getSharedPreferences(
+            PREF_NAME, Context.MODE_PRIVATE
+        ).edit().putString(KEY_CITY, city).apply()
+    }
+
+    fun label(context: Context): String {
+        val saved = getSaved(context)
+        return if (saved != null) {
+            "${saved.city} ${saved.temperature} ${saved.description}"
+        } else {
+            "${city(context)} · 날씨 확인 중"
+        }
+    }
+
+    fun detail(context: Context): String {
+        return getSaved(context)?.detail()
+            ?: "${city(context)}\n날씨 정보를 불러오는 중입니다."
+    }
+
+    fun getSaved(context: Context): WeatherInfo? {
+        return try {
+            val raw = context.getSharedPreferences(
+                PREF_NAME, Context.MODE_PRIVATE
+            ).getString(KEY_DATA, null) ?: return null
+
+            WeatherInfo.fromJson(JSONObject(raw))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun refresh(
+        context: Context,
+        done: (() -> Unit)? = null
+    ) {
+        val appContext = context.applicationContext
+
+        executor.execute {
+            try {
+                val selected = city(appContext)
+                val index = names.indexOf(selected).coerceAtLeast(0)
+
+                val urlString =
+                    "https://api.open-meteo.com/v1/forecast" +
+                    "?latitude=${lats[index]}" +
+                    "&longitude=${lons[index]}" +
+                    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+                    "&daily=temperature_2m_max,temperature_2m_min" +
+                    "&timezone=Asia%2FSeoul"
+
+                val connection = URL(urlString)
+                    .openConnection() as HttpURLConnection
+
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                connection.requestMethod = "GET"
+
+                try {
+                    val response = connection.inputStream
+                        .bufferedReader()
+                        .use { it.readText() }
+
+                    val root = JSONObject(response)
+                    val current = root.getJSONObject("current")
+                    val daily = root.getJSONObject("daily")
+
+                    val temperature =
+                        current.optDouble("temperature_2m", Double.NaN)
+
+                    val humidity =
+                        current.optInt("relative_humidity_2m", -1)
+
+                    val wind =
+                        current.optDouble("wind_speed_10m", Double.NaN)
+
+                    val code = current.optInt("weather_code", -1)
+
+                    val max = daily.getJSONArray(
+                        "temperature_2m_max"
+                    ).optDouble(0, Double.NaN)
+
+                    val min = daily.getJSONArray(
+                        "temperature_2m_min"
+                    ).optDouble(0, Double.NaN)
+
+                    val info = WeatherInfo(
+                        city = selected,
+                        temperature = formatTemperature(temperature),
+                        description = weatherDescription(code),
+                        humidity = if (humidity >= 0) "$humidity%" else "--%",
+                        wind = if (wind.isFinite()) {
+                            "${wind.toInt()} km/h"
+                        } else {
+                            "--"
+                        },
+                        high = formatTemperature(max),
+                        low = formatTemperature(min)
+                    )
+
+                    appContext.getSharedPreferences(
+                        PREF_NAME, Context.MODE_PRIVATE
+                    ).edit()
+                        .putString(KEY_DATA, info.toJson().toString())
+                        .putLong(KEY_TIME, System.currentTimeMillis())
+                        .apply()
+
+                } finally {
+                    connection.disconnect()
+                }
+
+            } catch (_: Exception) {
+                // 네트워크 오류 시 기존 저장 날씨 정보를 유지합니다.
+            }
+
+            mainHandler.post {
+                done?.invoke()
+            }
+        }
+    }
+
+    fun lastUpdated(context: Context): Long {
+        return context.getSharedPreferences(
+            PREF_NAME, Context.MODE_PRIVATE
+        ).getLong(KEY_TIME, 0L)
+    }
+
+    private fun formatTemperature(value: Double): String {
+        return if (value.isFinite()) {
+            "${value.toInt()}°"
+        } else {
+            "--°"
+        }
+    }
+
+    private fun weatherDescription(code: Int): String {
+        return when (code) {
+            0 -> "맑음"
+            1 -> "대체로 맑음"
+            2 -> "구름 조금"
+            3 -> "흐림"
+            45, 48 -> "안개"
+            51, 53, 55 -> "이슬비"
+            56, 57 -> "어는 이슬비"
+            61, 63, 65 -> "비"
+            66, 67 -> "어는 비"
+            71, 73, 75 -> "눈"
+            77 -> "싸락눈"
+            80, 81, 82 -> "소나기"
+            85, 86 -> "눈 소나기"
+            95 -> "뇌우"
+            96, 99 -> "우박 동반 뇌우"
+            else -> "날씨 확인 중"
+        }
     }
 }
