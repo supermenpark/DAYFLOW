@@ -1607,3 +1607,22 @@ class MainActivity : Activity() {
 
         val close = label("✕", 14f, true)
         styleButton(close, 1, 1
+        val close = label("✕", 14f, true)
+        styleButton(close, 1, 12)
+        close.setPadding(dp(10), dp(5), dp(10), dp(5))
+        close.setOnClickListener { closeNestedDay() }
+        bar.addView(close)
+
+        col.addView(bar, LinearLayout.LayoutParams(-1, -2))
+
+        if (extra != null) {
+            val elp = LinearLayout.LayoutParams(-1, -2)
+            elp.setMargins(dp(12), 0, dp(12), dp(8))
+            col.addView(extra, elp)
+        }
+
+        val holder = FrameLayout(this)
+        holder.addView(content(), FrameLayout.LayoutParams(-1, -1))
+        col.addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
+        return col
+    }
