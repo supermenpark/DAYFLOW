@@ -1,5 +1,6 @@
 package com.dayflow.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -8,9 +9,9 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
     private var tvWeather: TextView? = null
     private var tvWeatherDetail: TextView? = null
@@ -38,7 +39,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupButtonListeners() {
         findViewById<Button>(R.id.btnSchedule)?.setOnClickListener {
-            Toast.makeText(this, "일정 메뉴를 선택했습니다.", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(this, DayActivity::class.java))
         }
 
         findViewById<Button>(R.id.btnReminder)?.setOnClickListener {
@@ -52,24 +53,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnRefreshWeather)?.setOnClickListener {
             weatherToggleIndex = (weatherToggleIndex + 1) % 3
             when (weatherToggleIndex) {
-                0 -> updateWeather(
-                    condition = "맑음",
-                    tempCelsius = 8,
-                    feelsLikeCelsius = 6,
-                    humidityPercent = 45
-                )
-                1 -> updateWeather(
-                    condition = "구름 조금",
-                    tempCelsius = 7,
-                    feelsLikeCelsius = 5,
-                    humidityPercent = 52
-                )
-                else -> updateWeather(
-                    condition = "쌀쌀함",
-                    tempCelsius = 4,
-                    feelsLikeCelsius = 1,
-                    humidityPercent = 40
-                )
+                0 -> updateWeather("맑음", 8, 6, 45)
+                1 -> updateWeather("구름 조금", 7, 5, 52)
+                else -> updateWeather("쌀쌀함", 4, 1, 40)
             }
             Toast.makeText(this, "날씨 정보를 갱신했습니다.", Toast.LENGTH_SHORT).show()
         }
