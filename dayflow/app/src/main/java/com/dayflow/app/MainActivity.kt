@@ -86,6 +86,7 @@ class MainActivity : Activity() {
     internal var reportBox: LinearLayout? = null
     internal var lockDialog: AlertDialog? = null
     internal var unlocked = false
+    internal var appliedTheme = -1
 
     internal fun dp(v: Int): Int {
         return (v * resources.displayMetrics.density).toInt()
@@ -166,6 +167,7 @@ class MainActivity : Activity() {
     }
 
     internal fun applyTheme() {
+        appliedTheme = themeIndex()
         outerRoot?.background = pageBackground()
         if (::navBox.isInitialized) {
             val p = pal()
@@ -667,6 +669,10 @@ class MainActivity : Activity() {
 
         if (AlarmRinger.ringing) showRingingDialog()
         if (ready) {
+            // 낮·밤 자동 / 계절 자동 테마: 시간이 지나 바뀌었으면 다시 적용
+            if (themeIndex() != appliedTheme && !isEmbeddedActive()) {
+                applyTheme()
+            }
             if (cur == 0 && (!isEmbeddedActive() || comingBack)) {
                 show(0)
             }
@@ -1434,6 +1440,7 @@ class MainActivity : Activity() {
         outer.orientation = LinearLayout.VERTICAL
         outer.background = pageBackground()
         outerRoot = outer
+        appliedTheme = themeIndex()
         outer.addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
         val nlp = LinearLayout.LayoutParams(-1, -2)
         nlp.setMargins(dp(10), dp(4), dp(10), dp(10))
