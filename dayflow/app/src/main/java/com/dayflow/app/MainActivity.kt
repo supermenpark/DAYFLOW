@@ -601,6 +601,8 @@ class MainActivity : Activity() {
                     showBackupDiagnosis(picked)
                 }
             }
+            // 파일 선택을 취소하거나 실패해도 같은 창이 계속 뜨지 않게, 이 시점부터 자동 저장 시작
+            if (!DataMirror.isReady(this)) DataMirror.markReady(this)
             return
         }
         if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
@@ -1021,22 +1023,27 @@ class MainActivity : Activity() {
         }
     }
 
+    // 이전 백업이 있는데 자동으로 못 읽을 때 딱 한 번만 묻는 창
+    // 어떤 버튼을 눌러도(창을 닫아도) 다시 뜨지 않고, 그 순간부터 자동 저장이 시작됨
     internal fun promptRestore() {
         AlertDialog.Builder(this)
             .setTitle("이전 데이터 복구")
             .setMessage(
                 "이전에 쓰던 일정·메모·D-day 백업 파일이 휴대폰에 남아 있어요.\n\n" +
-                    "재설치 직후에는 안드로이드 보안 때문에 파일을 한 번 직접 골라야 복구돼요."
+                    "이번 한 번만 파일을 골라 주세요. 그 뒤로는 자동으로 저장되고, 다시 설치해도 자동으로 복구돼요.\n\n" +
+                    "'나중에'를 누르면 MY → 백업·홈 배너에서 언제든 불러올 수 있어요."
             )
             .setPositiveButton("파일 선택해서 복구") { _, _ -> pickBackupFile() }
-            .setNeutralButton("나중에", null)
+            .setNeutralButton("나중에") { _, _ -> DataMirror.markReady(this) }
             .setNegativeButton("새로 시작") { _, _ ->
                 AlertDialog.Builder(this)
-                    .setMessage("이전 백업이 새 데이터로 덮어써져요. 정말 새로 시작할까요?")
+                    .setMessage("이전 기록 없이 새로 시작할까요? (이전 백업 파일은 그대로 남아 있어요)")
                     .setPositiveButton("새로 시작") { _, _ -> DataMirror.markReady(this) }
-                    .setNegativeButton("취소", null)
+                    .setNegativeButton("취소") { _, _ -> promptRestore() }
+                    .setCancelable(false)
                     .show()
             }
+            .setOnCancelListener { DataMirror.markReady(this) }
             .show()
     }
 
