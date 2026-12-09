@@ -5,7 +5,15 @@ import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -16,6 +24,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Environment
 import android.provider.MediaStore
 import android.speech.RecognizerIntent
@@ -185,6 +194,16 @@ class MainActivity : Activity() {
             layers.setLayerGravity(2, Gravity.TOP)
         }
         return layers
+    }
+
+    // 금빛이 테두리를 따라 계속 움직이는 배경
+    private fun goldBorder(base: Drawable?, radiusDp: Int, strokeDp: Float, periodMs: Long): Drawable {
+        return GoldBorderDrawable(
+            base,
+            dp(radiusDp).toFloat(),
+            strokeDp * resources.displayMetrics.density,
+            periodMs
+        )
     }
 
     private fun styleButton(v: TextView, tint: Int, radiusDp: Int = 14) {
@@ -1871,7 +1890,7 @@ class MainActivity : Activity() {
         val t = label(text, 22f, true)
         t.gravity = Gravity.CENTER
         t.setTextColor(Color.parseColor("#F6F0D2"))
-        t.background = softGradient(18, "#9A9C60", "#5B5E2F", "#D9CB7C")
+        t.background = goldBorder(softGradient(18, "#9A9C60", "#5B5E2F", null), 18, 2f, 3600L)
         return t
     }
 
@@ -1904,7 +1923,7 @@ class MainActivity : Activity() {
         // 달력 카드 (유리 느낌의 크림색)
         val cal = LinearLayout(this)
         cal.orientation = LinearLayout.VERTICAL
-        cal.background = softGradient(28, "#FCF8E8", "#E9E0BE", "#F3EBC6")
+        cal.background = goldBorder(softGradient(28, "#FCF8E8", "#E9E0BE", null), 28, 2.5f, 6000L)
         cal.elevation = dp(6).toFloat()
         cal.setPadding(dp(6), dp(4), dp(6), dp(12))
 
@@ -1924,6 +1943,7 @@ class MainActivity : Activity() {
         todayBtn = label("오늘", 12f, true)
         todayBtn.gravity = Gravity.CENTER
         styleButton(todayBtn, 0, 12)
+        todayBtn.background = goldBorder(engraved(0, 12), 12, 1.8f, 3200L)
         todayBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
         todayBtn.setOnClickListener { goToday() }
         val tlp = LinearLayout.LayoutParams(-2, -2)
@@ -2232,7 +2252,7 @@ class MainActivity : Activity() {
                 if (isToday) {
                     cell.addView(cellTag("오늘", "#F7F1D2", "#FFF3B0"))
                     cell.background = InsetDrawable(
-                        softGradient(12, "#8E9058", "#5B5E2F", "#D9CB7C"),
+                        goldBorder(softGradient(12, "#8E9058", "#5B5E2F", null), 12, 2f, 2800L),
                         dp(3)
                     )
                 } else if (tagText != null) {
@@ -2245,10 +2265,19 @@ class MainActivity : Activity() {
                     }
                 }
 
+                // 날짜별 날씨 (예: ☀️12°)
+                if (inMonth) {
+                    val wl = Weather.label(this, cy, cm, cd)
+                    if (wl.isNotEmpty()) {
+                        val wcolor = if (isToday) "#F7F1D2" else "#5A5C34"
+                        cell.addView(cellText(wl, 9f, wcolor, false))
+                    }
+                }
+
                 cell.setOnClickListener {
                     openNestedDay(cy, cm, cd, null, null)
                 }
-                weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(60), 1f))
+                weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(68), 1f))
                 day += 1
             }
             gridBox.addView(weekRow)
@@ -2532,5 +2561,84 @@ object DataMirror {
         } catch (_: Exception) {
             null
         }
+    }
+}
+
+// 금빛이 테두리를 따라 빙글빙글 움직이는 배경 (아래에 base 배경을 깔고 그 위에 테두리를 그림)
+class GoldBorderDrawable(
+    private val base: Drawable?,
+    private val radiusPx: Float,
+    private val strokePx: Float,
+    private val periodMs: Long
+) : Drawable() {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val matrix = Matrix()
+    private var shader: SweepGradient? = null
+    private val tick = Runnable { invalidateSelf() }
+
+    private val colors = intArrayOf(
+        Color.parseColor("#A07C28"),
+        Color.parseColor("#FFF1A0"),
+        Color.parseColor("#D9B246"),
+        Color.parseColor("#A07C28"),
+        Color.parseColor("#7E5F1A"),
+        Color.parseColor("#A07C28")
+    )
+    private val positions = floatArrayOf(0f, 0.12f, 0.3f, 0.5f, 0.75f, 1f)
+
+    init {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = strokePx
+        glowPaint.style = Paint.Style.STROKE
+        glowPaint.strokeWidth = strokePx * 3f
+        glowPaint.alpha = 45
+    }
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        base?.setBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+        shader = SweepGradient(bounds.exactCenterX(), bounds.exactCenterY(), colors, positions)
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+
+        base?.draw(canvas)
+
+        val half = strokePx / 2f
+        rect.set(b.left + half, b.top + half, b.right - half, b.bottom - half)
+
+        val sh = shader
+        if (sh != null) {
+            val t = (SystemClock.uptimeMillis() % periodMs).toFloat() / periodMs.toFloat()
+            matrix.setRotate(t * 360f, b.exactCenterX(), b.exactCenterY())
+            sh.setLocalMatrix(matrix)
+            paint.shader = sh
+            glowPaint.shader = sh
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, glowPaint)
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+        }
+
+        // 다음 프레임 예약 (화면에 그려지는 동안에만 계속 움직임)
+        unscheduleSelf(tick)
+        scheduleSelf(tick, SystemClock.uptimeMillis() + 33L)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+        glowPaint.colorFilter = colorFilter
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun getOpacity(): Int {
+        return PixelFormat.TRANSLUCENT
     }
 }
