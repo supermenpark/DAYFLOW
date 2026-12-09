@@ -756,9 +756,11 @@ class MainActivity : Activity() {
         val t1 = serif("DAYFLOW", 40f, true, "#4A4A1E")
         t1.setShadowLayer(12f, 0f, 0f, Color.parseColor("#CCFFF3CF"))
         t1.letterSpacing = 0.05f
+        t1.gravity = Gravity.CENTER
         val t2 = serif("Live the Day, Flow the Life", 14f, false, "#3A391B")
         t2.typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
         t2.setShadowLayer(8f, 0f, 0f, Color.parseColor("#AAFFF3CF"))
+        t2.gravity = Gravity.CENTER
         col.addView(t1)
         col.addView(t2)
         box.addView(col, FrameLayout.LayoutParams(-1, -2))
