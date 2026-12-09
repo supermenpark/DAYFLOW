@@ -826,13 +826,13 @@ class MainActivity : Activity() {
             nestedDay == null -> 0
             nestedSection == "memo" -> 1
             nestedSection == "music" -> 2
-            nestedSection == "my" -> 4
+            nestedSection == "my" -> 3
             else -> 0
         }
-        val icons = arrayOf("🏠", "📝", "🎵", "📖", "👤")
-        val names = arrayOf("홈", "메모", "음악", "다이어리", "MY")
+        val icons = arrayOf("🏠", "📝", "🎵", "👤")
+        val names = arrayOf("홈", "메모", "음악", "MY")
 
-        for (idx in 0..4) {
+        for (idx in 0..3) {
             val item = LinearLayout(this)
             item.orientation = LinearLayout.VERTICAL
             item.gravity = Gravity.CENTER
@@ -870,8 +870,6 @@ class MainActivity : Activity() {
             openNestedDay(y, m, d, "memo", null)
         } else if (idx == 2) {
             openNestedDay(y, m, d, "music", null)
-        } else if (idx == 3) {
-            openDayEditor(y, m, d)
         } else {
             openNestedDay(y, m, d, "my", null)
         }
@@ -977,7 +975,7 @@ class MainActivity : Activity() {
         return c
     }
 
-    // 날짜 상세 화면(DayActivity) 열기 (하단 '다이어리' 탭에서도 사용)
+    // 날짜 상세 화면(DayActivity) 열기
     internal fun openDayEditor(y: Int, m: Int, d: Int) {
         val i = Intent(this, DayActivity::class.java)
         i.putExtra("y", y)
