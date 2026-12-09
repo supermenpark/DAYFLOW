@@ -1,4 +1,52 @@
 package com.dayflow.app
+package com.example.app
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+
+class MainActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        val rootView = findViewById<View>(android.R.id.content)
+        applyGoldBorderToAllButtons(rootView)
+
+        val tvWeather = findViewById<TextView>(R.id.tvWeather)
+        updateWeatherDisplay(tvWeather, condition = "맑음", tempCelsius = 8)
+    }
+
+    private fun applyGoldBorderToAllButtons(view: View) {
+        if (view is Button) {
+            val goldDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.WHITE)
+                setStroke(dpToPx(1.5f), Color.parseColor("#C9A23F"))
+                cornerRadius = dpToPx(10f).toFloat()
+            }
+            view.background = goldDrawable
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                applyGoldBorderToAllButtons(view.getChildAt(i))
+            }
+        }
+    }
+
+    private fun updateWeatherDisplay(textView: TextView, condition: String, tempCelsius: Int) {
+        textView.text = "$condition · ${tempCelsius}°C"
+    }
+
+    private fun dpToPx(dp: Float): Int {
+        return (dp * resources.displayMetrics.density).toInt()
+    }
+}
 
 import android.app.Activity
 import android.app.AlertDialog
