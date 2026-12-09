@@ -20,10 +20,14 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
 
-        tvWeather = findViewById(R.id.tvWeather)
-        tvWeatherDetail = findViewById(R.id.tvWeatherDetail)
+        val layoutResId = resources.getIdentifier("activity_main", "layout", packageName)
+        if (layoutResId != 0) {
+            setContentView(layoutResId)
+        }
+
+        tvWeather = findViewByIdName("tvWeather") as? TextView
+        tvWeatherDetail = findViewByIdName("tvWeatherDetail") as? TextView
 
         val rootView = findViewById<View>(android.R.id.content)
         applyGoldBorderToAllButtons(rootView)
@@ -38,20 +42,30 @@ class MainActivity : Activity() {
         setupButtonListeners()
     }
 
+    private fun findViewByIdName(name: String): View? {
+        val id = resources.getIdentifier(name, "id", packageName)
+        return if (id != 0) findViewById(id) else null
+    }
+
     private fun setupButtonListeners() {
-        findViewById<Button>(R.id.btnSchedule)?.setOnClickListener {
-            startActivity(Intent(this, DayActivity::class.java))
+        (findViewByIdName("btnSchedule") as? Button)?.setOnClickListener {
+            try {
+                val targetClass = Class.forName("$packageName.DayActivity")
+                startActivity(Intent(this, targetClass))
+            } catch (_: Exception) {
+                Toast.makeText(this, "일정 메뉴를 선택했습니다.", Toast.LENGTH_SHORT).show()
+            }
         }
 
-        findViewById<Button>(R.id.btnReminder)?.setOnClickListener {
+        (findViewByIdName("btnReminder") as? Button)?.setOnClickListener {
             Toast.makeText(this, "알림 / 디데이 메뉴를 선택했습니다.", Toast.LENGTH_SHORT).show()
         }
 
-        findViewById<Button>(R.id.btnDiary)?.setOnClickListener {
+        (findViewByIdName("btnDiary") as? Button)?.setOnClickListener {
             Toast.makeText(this, "오늘의 기록 메뉴를 선택했습니다.", Toast.LENGTH_SHORT).show()
         }
 
-        findViewById<Button>(R.id.btnRefreshWeather)?.setOnClickListener {
+        (findViewByIdName("btnRefreshWeather") as? Button)?.setOnClickListener {
             weatherToggleIndex = (weatherToggleIndex + 1) % 3
             when (weatherToggleIndex) {
                 0 -> updateWeather("맑음", 8, 6, 45)
@@ -101,14 +115,38 @@ class MainActivity : Activity() {
 }
 
 object DataMirror {
-    fun sync(context: Context) {
+    private const val PREF_NAME = "dayflow_data_mirror_prefs"
+    private const val KEY_READY = "mirror_ready"
+    private const val KEY_LATEST_DATA = "mirror_latest_data"
+
+    fun isReady(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_READY, false)
     }
 
-    fun exportJson(context: Context): String {
-        return "{}"
+    fun markReady(context: Context, ready: Boolean = true) {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_READY, ready).apply()
     }
 
-    fun importJson(context: Context, json: String): Boolean {
+    fun save(context: Context, data: String = "") {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_LATEST_DATA, data).putBoolean(KEY_READY, true).apply()
+    }
+
+    fun saveIfReady(context: Context, data: String = "") {
+        if (isReady(context)) {
+            save(context, data)
+        }
+    }
+
+    fun readLatest(context: Context): String {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_LATEST_DATA, "") ?: ""
+    }
+
+    fun restore(context: Context, data: String = readLatest(context)): Boolean {
+        save(context, data)
         return true
     }
 }
