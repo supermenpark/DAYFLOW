@@ -73,8 +73,26 @@ object DataMirror {
         prefs(ctx).edit().putBoolean("decided", true).apply()
     }
 
+    // 자동 저장: 앱을 나갈 때마다 조용히 실행.
+    // 앱을 지워도 남는 전용 폴더에 저장하고, 그게 안 되는 폰에서만 문서 폴더에도 저장함
+    // (문서/DAYFLOW의 예전 백업 파일을 덮어쓰지 않도록 평소에는 건드리지 않음)
+    fun saveAuto(ctx: Context): Boolean {
+        val text: String
+        try {
+            text = dump(ctx)
+        } catch (_: Exception) {
+            return false
+        }
+        if (saveToMediaDir(ctx, text)) return true
+        return if (Build.VERSION.SDK_INT >= 29) {
+            saveWithMediaStore(ctx, text)
+        } else {
+            saveLegacyDocs(text)
+        }
+    }
+
     fun saveIfReady(ctx: Context) {
-        if (isReady(ctx)) save(ctx)
+        if (isReady(ctx)) saveAuto(ctx)
     }
 
     @Suppress("DEPRECATION")
