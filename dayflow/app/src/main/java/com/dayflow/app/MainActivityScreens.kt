@@ -457,7 +457,7 @@ internal fun MainActivity.buildMyFrameContent(box: LinearLayout) {
                 addPanelItem(panel, "📌 D-day 등록 ($nxText)") { addDday() }
                 addPanelItem(panel, "🗑 D-day 모두 지우기") { clearAllDdays() }
             } else if (key == "style") {
-                addPanelItem(panel, "🎨 테마: ${themeNames[themeIndex()]}") { pickTheme() }
+                addPanelItem(panel, "🎨 테마: ${themeSummary()}") { pickTheme() }
                 val lockText = if (lockEnabled()) "켜짐" else "꺼짐"
                 addPanelItem(panel, "🔒 앱 잠금(PIN): $lockText") { toggleLock() }
             } else if (key == "data") {
