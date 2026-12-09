@@ -147,45 +147,54 @@ class MainActivity : Activity() {
     }
 
     private fun engraved(tint: Int, radiusDp: Int = 14): Drawable {
-        val top: String
-        val bottom: String
-        val edge: String
-        when (tint) {
-            0 -> { top = "#F1EBDD"; bottom = "#FBF8F0"; edge = "#D8CCB4" }
-            1 -> { top = "#EEE7D8"; bottom = "#FAF7EF"; edge = "#D7CBB3" }
-            2 -> { top = "#E8E3D5"; bottom = "#F8F5ED"; edge = "#D2C7AE" }
-            3 -> { top = "#E9E5D8"; bottom = "#F8F5ED"; edge = "#D5CBB6" }
-            else -> { top = "#E7E2D6"; bottom = "#F7F4EC"; edge = "#D4CBB8" }
-        }
-        val r = dp(radiusDp).toFloat()
-
-        val highlight = GradientDrawable()
-        highlight.setColor(Color.WHITE)
-        highlight.cornerRadius = r
-
-        val body = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
-        )
-        body.cornerRadius = r
-        body.setStroke(dp(1), Color.parseColor(edge))
-
-        val innerShadow = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.argb(32, 100, 91, 65), Color.TRANSPARENT)
-        )
-        innerShadow.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-
-        val layers = LayerDrawable(arrayOf<Drawable>(highlight, body, innerShadow))
-        layers.setLayerInset(0, 0, dp(1), 0, 0)
-        layers.setLayerInset(1, 0, 0, 0, dp(1))
-        layers.setLayerInset(2, dp(1), dp(1), dp(1), 0)
-        if (Build.VERSION.SDK_INT >= 23) {
-            layers.setLayerHeight(2, dp(7))
-            layers.setLayerGravity(2, Gravity.TOP)
-        }
-        return layers
+    val top: String
+    val bottom: String
+    when (tint) {
+        0 -> { top = "#F6F0DF"; bottom = "#FDFBF4" }
+        1 -> { top = "#F2EBDA"; bottom = "#FBF8F0" }
+        2 -> { top = "#EDE6D4"; bottom = "#F9F6EE" }
+        3 -> { top = "#EFE8D6"; bottom = "#FAF7EE" }
+        else -> { top = "#ECE5D4"; bottom = "#F8F5EC" }
     }
+    val r = dp(radiusDp).toFloat()
+    val borderWidth = dp(1)
+    val innerR = (r - borderWidth).coerceAtLeast(0f)
+
+    // 1. 금색 그라데이션 테두리 (위쪽 밝은 금빛 -> 아래쪽 진한 황금빛)
+    val goldBorder = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(
+            Color.parseColor("#FFF4B8"),
+            Color.parseColor("#D4B45A"),
+            Color.parseColor("#8F7329")
+        )
+    )
+    goldBorder.cornerRadius = r
+
+    // 2. 버튼 내부 본문
+    val body = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
+    )
+    body.cornerRadius = innerR
+
+    // 3. 상단 안쪽 은은한 음영
+    val innerShadow = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(Color.argb(26, 110, 96, 54), Color.TRANSPARENT)
+    )
+    innerShadow.cornerRadii = floatArrayOf(innerR, innerR, innerR, innerR, 0f, 0f, 0f, 0f)
+
+    val layers = LayerDrawable(arrayOf<Drawable>(goldBorder, body, innerShadow))
+    layers.setLayerInset(1, borderWidth, borderWidth, borderWidth, borderWidth)
+    layers.setLayerInset(2, borderWidth, borderWidth, borderWidth, borderWidth)
+    if (Build.VERSION.SDK_INT >= 23) {
+        layers.setLayerHeight(2, dp(6))
+        layers.setLayerGravity(2, Gravity.TOP)
+    }
+    return layers
+}
+
 
     private fun styleButton(v: TextView, tint: Int, radiusDp: Int = 14) {
         v.background = engraved(tint, radiusDp)
