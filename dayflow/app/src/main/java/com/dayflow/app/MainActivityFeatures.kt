@@ -54,7 +54,12 @@ import java.util.Locale
 
 internal val moodEmojis = arrayOf("😄", "🙂", "😐", "😔", "😢")
 internal val moodNames = arrayOf("최고", "좋음", "보통", "별로", "힘듦")
-internal val themeNames = arrayOf("골드 올리브", "미드나잇 블루", "로즈 와인")
+internal val themeNames = arrayOf(
+    "골드 올리브", "미드나잇 블루", "로즈 와인", "벚꽃 핑크",
+    "포레스트 그린", "다크 블랙", "크리스마스", "가을 단풍"
+)
+internal val themeIcons = arrayOf("✨", "🌙", "🍷", "🌸", "🌲", "🖤", "🎄", "🍁")
+internal val themeModeNames = arrayOf("직접 선택", "🌓 낮·밤 자동", "🍂 계절 자동")
 
 internal class Pal(
     val bg1: String,
@@ -69,9 +74,22 @@ internal class Pal(
 )
 
 internal val PALS = arrayOf(
+    // 0 골드 올리브
     Pal("#D9D1A2", "#A4A268", "#66683A", "#9A9C60", "#5B5E2F", "#D9CB7C", "#80824C", "#474925", "#BDB05F"),
+    // 1 미드나잇 블루
     Pal("#C9D6E8", "#6F85A8", "#2E3F63", "#7C94BD", "#34466E", "#C9D8F0", "#4E6590", "#222F4D", "#A9BCE0"),
-    Pal("#F3D9D6", "#C98F94", "#8A4C58", "#C9868E", "#8A4C58", "#F1C9CC", "#B06A75", "#6E3441", "#E8B7BD")
+    // 2 로즈 와인
+    Pal("#F3D9D6", "#C98F94", "#8A4C58", "#C9868E", "#8A4C58", "#F1C9CC", "#B06A75", "#6E3441", "#E8B7BD"),
+    // 3 벚꽃 핑크
+    Pal("#FBE4EA", "#E9A9BC", "#B0607A", "#D4748F", "#9C4560", "#FFE0EA", "#C9627F", "#8A3A55", "#FFD3E0"),
+    // 4 포레스트 그린
+    Pal("#D6E4CF", "#7FA06F", "#2F4A33", "#5E8A56", "#2F5236", "#CFE3B8", "#4F7A55", "#1E3A25", "#A9CF9B"),
+    // 5 다크 블랙
+    Pal("#4A4A4A", "#2A2A2A", "#0F0F0F", "#5A5A5A", "#262626", "#D4AF37", "#3A3A3A", "#111111", "#D4AF37"),
+    // 6 크리스마스
+    Pal("#EAD9C8", "#A9423B", "#5F1E1C", "#2F7D4F", "#1B4D2E", "#F2D27A", "#B5453A", "#6B1F1B", "#F2D27A"),
+    // 7 가을 단풍
+    Pal("#F0DDC0", "#C98A4B", "#7A4524", "#C77B3A", "#7A3F1C", "#F0CE8B", "#B06A38", "#5E3015", "#E8C27A")
 )
 
 internal class SearchHit(val y: Int, val m: Int, val d: Int, val text: String)
@@ -86,22 +104,163 @@ internal fun MainActivity.lockPrefs() = getSharedPreferences("dayflow_lock", Con
 
 // ───────── 테마 ─────────
 
-internal fun MainActivity.themeIndex(): Int {
+// 계절에 맞는 테마 (봄=벚꽃, 여름=포레스트, 가을=단풍, 12월=크리스마스, 1~2월=미드나잇)
+internal fun seasonThemeIndex(month: Int): Int {
+    return when (month) {
+        3, 4, 5 -> 3
+        6, 7, 8 -> 4
+        9, 10, 11 -> 7
+        12 -> 6
+        else -> 1
+    }
+}
+
+// 직접 고른 테마
+internal fun MainActivity.manualThemeIndex(): Int {
     val i = uiPrefs().getInt("theme", 0)
     return if (i in PALS.indices) i else 0
+}
+
+// 0: 직접 선택, 1: 낮·밤 자동, 2: 계절 자동
+internal fun MainActivity.themeMode(): Int {
+    val m = uiPrefs().getInt("theme_mode", 0)
+    return if (m in 0..2) m else 0
+}
+
+// 지금 실제로 적용되는 테마 번호
+internal fun MainActivity.themeIndex(): Int {
+    val mode = themeMode()
+    if (mode == 1) {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return if (hour in 6..17) manualThemeIndex() else 1
+    }
+    if (mode == 2) {
+        return seasonThemeIndex(Calendar.getInstance().get(Calendar.MONTH) + 1)
+    }
+    return manualThemeIndex()
+}
+
+internal fun MainActivity.themeSummary(): String {
+    val idx = themeIndex()
+    val name = themeIcons[idx] + " " + themeNames[idx]
+    val mode = themeMode()
+    return if (mode == 0) name else themeModeNames[mode] + " · " + name
 }
 
 internal fun MainActivity.pal(): Pal {
     return PALS[themeIndex()]
 }
 
+// 색 견본을 보면서 고르는 테마 선택 창
 internal fun MainActivity.pickTheme() {
-    AlertDialog.Builder(this)
-        .setTitle("🎨 테마 선택")
-        .setItems(themeNames) { _, which ->
-            uiPrefs().edit().putInt("theme", which).apply()
+    val sv = ScrollView(this)
+    val col = LinearLayout(this)
+    col.orientation = LinearLayout.VERTICAL
+    col.setPadding(dp(16), dp(8), dp(16), dp(8))
+    sv.addView(col)
+
+    var dlg: AlertDialog? = null
+    val curIdx = themeIndex()
+    val mode = themeMode()
+
+    val info = label("지금 적용 중: " + themeSummary(), 12.5f, true)
+    info.setTextColor(Color.parseColor("#555943"))
+    info.setPadding(0, 0, 0, dp(8))
+    col.addView(info)
+
+    // 적용 방식: 직접 선택 / 낮·밤 자동 / 계절 자동
+    val modeRow = LinearLayout(this)
+    modeRow.orientation = LinearLayout.HORIZONTAL
+    for (mi in 0..2) {
+        val chip = label(themeModeNames[mi], 12f, true)
+        chip.gravity = Gravity.CENTER
+        chip.setPadding(dp(4), dp(10), dp(4), dp(10))
+        if (mode == mi) {
+            chip.setTextColor(Color.WHITE)
+            chip.background = softGradient(14, "#8E9058", "#5B5E2F", "#D9CB7C")
+        } else {
+            chip.setTextColor(Color.parseColor("#555943"))
+            chip.background = round("#F1EBDD", 14)
+        }
+        chip.setOnClickListener {
+            uiPrefs().edit().putInt("theme_mode", mi).apply()
+            dlg?.dismiss()
             applyTheme()
         }
+        val clp = LinearLayout.LayoutParams(0, -2, 1f)
+        clp.setMargins(dp(3), 0, dp(3), 0)
+        modeRow.addView(chip, clp)
+    }
+    col.addView(modeRow)
+
+    val hint = label(
+        "🌓 낮(6~18시)은 고른 테마, 밤에는 미드나잇 블루\n🍂 봄 벚꽃 · 여름 포레스트 · 가을 단풍 · 12월 크리스마스",
+        11f,
+        false
+    )
+    hint.setTextColor(Color.parseColor("#827D70"))
+    hint.setPadding(dp(4), dp(8), 0, dp(4))
+    col.addView(hint)
+
+    // 테마 목록 (색 견본 + 이름)
+    for (i in PALS.indices) {
+        val p = PALS[i]
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(8), dp(6), dp(10), dp(6))
+        if (i == curIdx) {
+            row.background = softGradient(14, "#F4ECC4", "#E6DAA2", "#D9CB7C")
+        }
+
+        val prev = FrameLayout(this)
+        val bg = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor(p.bg1), Color.parseColor(p.bg2), Color.parseColor(p.bg3))
+        )
+        bg.cornerRadius = dp(10).toFloat()
+        bg.setStroke(dp(1), Color.parseColor(p.edge))
+        prev.background = bg
+
+        val miniCard = View(this)
+        miniCard.background = round("#FCF8E8", 4)
+        val mcLp = FrameLayout.LayoutParams(dp(44), dp(16), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        mcLp.topMargin = dp(6)
+        prev.addView(miniCard, mcLp)
+
+        val miniNav = View(this)
+        miniNav.background = softGradient(5, p.navTop, p.navBot, p.navEdge)
+        val mnLp = FrameLayout.LayoutParams(dp(44), dp(9), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        mnLp.bottomMargin = dp(5)
+        prev.addView(miniNav, mnLp)
+
+        row.addView(prev, LinearLayout.LayoutParams(dp(64), dp(46)))
+
+        val name = label(themeIcons[i] + " " + themeNames[i], 14f, true)
+        name.setTextColor(Color.parseColor("#454438"))
+        name.setPadding(dp(12), 0, 0, 0)
+        row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+
+        if (i == curIdx) {
+            val mark = label("✓ 사용 중", 11.5f, true)
+            mark.setTextColor(Color.parseColor("#7A6A2A"))
+            row.addView(mark)
+        }
+
+        row.setOnClickListener {
+            uiPrefs().edit().putInt("theme", i).putInt("theme_mode", 0).apply()
+            dlg?.dismiss()
+            applyTheme()
+        }
+        val rlp = LinearLayout.LayoutParams(-1, -2)
+        rlp.topMargin = dp(8)
+        col.addView(row, rlp)
+    }
+
+    dlg = AlertDialog.Builder(this)
+        .setTitle("🎨 테마 선택")
+        .setView(sv)
+        .setNegativeButton("닫기", null)
         .show()
 }
 
