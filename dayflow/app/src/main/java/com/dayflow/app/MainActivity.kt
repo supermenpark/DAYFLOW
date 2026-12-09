@@ -1,5 +1,7 @@
 package com.dayflow.app
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -9,9 +11,8 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 
-class MainActivity : ComponentActivity() {
+class MainActivity : Activity() {
 
     private var tvWeather: TextView? = null
     private var tvWeatherDetail: TextView? = null
@@ -96,5 +97,18 @@ class MainActivity : ComponentActivity() {
 
     private fun dpToPx(dp: Float): Int {
         return (dp * resources.displayMetrics.density).toInt()
+    }
+}
+
+object DataMirror {
+    fun sync(context: Context) {
+    }
+
+    fun exportJson(context: Context): String {
+        return "{}"
+    }
+
+    fun importJson(context: Context, json: String): Boolean {
+        return true
     }
 }
