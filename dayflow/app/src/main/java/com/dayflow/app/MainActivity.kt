@@ -218,12 +218,19 @@ class MainActivity : Activity() {
     }
 
     // 금빛이 테두리를 따라 계속 움직이는 배경
-    internal fun goldBorder(base: Drawable?, radiusDp: Int, strokeDp: Float, periodMs: Long): Drawable {
+    internal fun goldBorder(
+        base: Drawable?,
+        radiusDp: Int,
+        strokeDp: Float,
+        periodMs: Long,
+        strong: Boolean = false
+    ): Drawable {
         return GoldBorderDrawable(
             base,
             dp(radiusDp).toFloat(),
             strokeDp * resources.displayMetrics.density,
-            periodMs
+            periodMs,
+            strong
         )
     }
 
@@ -761,20 +768,20 @@ class MainActivity : Activity() {
         col.orientation = LinearLayout.VERTICAL
         col.gravity = Gravity.CENTER_HORIZONTAL
         col.setPadding(0, dp(34), 0, 0)
-        val t1 = serif("DAYFLOW", 40f, true, "#4A4A1E")
-        t1.setShadowLayer(12f, 0f, 0f, Color.parseColor("#CCFFF3CF"))
+        val t1 = serif("DAYFLOW", 40f, true, "#FFE9A6")
+        t1.setShadowLayer(8f, 0f, 2f, Color.parseColor("#99000000"))
         t1.letterSpacing = 0.05f
         t1.gravity = Gravity.CENTER
-        val t2 = serif("Live the Day, Flow the Life", 14f, false, "#3A391B")
+        val t2 = serif("Live the Day, Flow the Life", 14f, false, "#F6EFD0")
         t2.typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-        t2.setShadowLayer(8f, 0f, 0f, Color.parseColor("#AAFFF3CF"))
+        t2.setShadowLayer(6f, 0f, 1f, Color.parseColor("#99000000"))
         t2.gravity = Gravity.CENTER
         // 제목 틀: 버튼처럼 금빛이 테두리를 따라 계속 움직임
         val plate = LinearLayout(this)
         plate.orientation = LinearLayout.VERTICAL
         plate.gravity = Gravity.CENTER_HORIZONTAL
         plate.setPadding(dp(24), dp(8), dp(24), dp(10))
-        plate.background = goldBorder(round("#59FFF6D8", 22), 22, 2.5f, 4200L)
+        plate.background = goldBorder(round("#B3202414", 22), 22, 3.5f, 3600L, true)
         plate.addView(t1)
         plate.addView(t2)
         col.addView(plate, LinearLayout.LayoutParams(-2, -2))
