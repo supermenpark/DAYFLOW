@@ -769,8 +769,15 @@ class MainActivity : Activity() {
         t2.typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
         t2.setShadowLayer(8f, 0f, 0f, Color.parseColor("#AAFFF3CF"))
         t2.gravity = Gravity.CENTER
-        col.addView(t1)
-        col.addView(t2)
+        // 제목 틀: 버튼처럼 금빛이 테두리를 따라 계속 움직임
+        val plate = LinearLayout(this)
+        plate.orientation = LinearLayout.VERTICAL
+        plate.gravity = Gravity.CENTER_HORIZONTAL
+        plate.setPadding(dp(24), dp(8), dp(24), dp(10))
+        plate.background = goldBorder(round("#59FFF6D8", 22), 22, 2.5f, 4200L)
+        plate.addView(t1)
+        plate.addView(t2)
+        col.addView(plate, LinearLayout.LayoutParams(-2, -2))
         box.addView(col, FrameLayout.LayoutParams(-1, -2))
 
         val menuBtn = label("☰", 26f, true)
