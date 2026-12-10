@@ -55,7 +55,8 @@ class GoldBorderDrawable(
     private val base: Drawable?,
     private val radiusPx: Float,
     private val strokePx: Float,
-    private val periodMs: Long
+    private val periodMs: Long,
+    private val strong: Boolean = false
 ) : Drawable() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -65,22 +66,34 @@ class GoldBorderDrawable(
     private var shader: SweepGradient? = null
     private val tick = Runnable { invalidateSelf() }
 
-    private val colors = intArrayOf(
-        Color.parseColor("#A07C28"),
-        Color.parseColor("#FFF1A0"),
-        Color.parseColor("#D9B246"),
-        Color.parseColor("#A07C28"),
-        Color.parseColor("#7E5F1A"),
-        Color.parseColor("#A07C28")
-    )
+    // strong=true: 어두운 사진 위에서도 보이도록 밝은 금색 위주로 반짝이는 색 구성
+    private val colors = if (strong) {
+        intArrayOf(
+            Color.parseColor("#FFD54F"),
+            Color.parseColor("#FFFFFF"),
+            Color.parseColor("#FFC107"),
+            Color.parseColor("#FFD54F"),
+            Color.parseColor("#FFE082"),
+            Color.parseColor("#FFD54F")
+        )
+    } else {
+        intArrayOf(
+            Color.parseColor("#A07C28"),
+            Color.parseColor("#FFF1A0"),
+            Color.parseColor("#D9B246"),
+            Color.parseColor("#A07C28"),
+            Color.parseColor("#7E5F1A"),
+            Color.parseColor("#A07C28")
+        )
+    }
     private val positions = floatArrayOf(0f, 0.12f, 0.3f, 0.5f, 0.75f, 1f)
 
     init {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = strokePx
         glowPaint.style = Paint.Style.STROKE
-        glowPaint.strokeWidth = strokePx * 3f
-        glowPaint.alpha = 45
+        glowPaint.strokeWidth = if (strong) strokePx * 3.5f else strokePx * 3f
+        glowPaint.alpha = if (strong) 110 else 45
     }
 
     override fun onBoundsChange(bounds: Rect) {
