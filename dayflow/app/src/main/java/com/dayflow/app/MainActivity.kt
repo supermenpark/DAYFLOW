@@ -819,8 +819,10 @@ class MainActivity : Activity() {
         return box
     }
 
-    internal fun showMainMenu() {
-        val items = arrayOf<CharSequence>("오늘로 이동", "🔍 일정·메모 검색", "🎨 테마 바꾸기", "MY 설정")
+        internal fun showMainMenu() {
+        val items = arrayOf<CharSequence>(
+            "오늘로 이동", "🔍 일정·메모 검색", "🎨 테마 바꾸기", "🛒 오늘 쇼핑 링크", "MY 설정"
+        )
         AlertDialog.Builder(this)
             .setItems(items) { _, which ->
                 val n = Calendar.getInstance()
@@ -834,11 +836,14 @@ class MainActivity : Activity() {
                     showSearchDialog()
                 } else if (which == 2) {
                     pickTheme()
+                } else if (which == 3) {
+                    ShopLinks.show(this, y, m, d)
                 } else {
                     openNestedDay(y, m, d, "my", null)
                 }
             }
             .show()
+        }
     }
 
     // ───────── 목업 디자인: 하단 탭 ─────────
