@@ -840,10 +840,8 @@ class MainActivity : Activity() {
                     ShopLinks.show(this, y, m, d)
                 } else {
                     openNestedDay(y, m, d, "my", null)
-                }
-            }
+                }            }
             .show()
-        }
     }
 
     // ───────── 목업 디자인: 하단 탭 ─────────
