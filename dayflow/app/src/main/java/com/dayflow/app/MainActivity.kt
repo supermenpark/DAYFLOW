@@ -652,19 +652,22 @@ class MainActivity : Activity() {
         }
         LocalMusic.onResult(requestCode, grantResults)
     }
+    
     override fun onResume() {
         super.onResume()
 
-        // 앱 잠금: 처음 열 때, 또는 30초 넘게 나갔다 오면 PIN을 다시 물음
+        // 앱 잠금 확인
         if (ready && lockEnabled()) {
-            val away = leftAt > 0L && System.currentTimeMillis() - leftAt > 30000L
+            val away = leftAt > 0L &&
+                System.currentTimeMillis() - leftAt > 30000L
+
             if (!unlocked || away) {
                 unlocked = false
                 showLockDialog()
             }
         }
 
-        // 앱을 잠시라도 나갔다 돌아오면 달력 화면으로 (사진·알람음 선택 등에서 돌아올 때는 유지)
+        // 외부 화면에서 돌아왔을 때 메뉴 상태 정리
         if (!keepNested && nestedDay != null && leftAt > 0L &&
             System.currentTimeMillis() - leftAt > 2000L
         ) {
@@ -672,44 +675,38 @@ class MainActivity : Activity() {
             nestedSection = null
             nestedSubAction = null
         }
+
         val comingBack = keepNested
         keepNested = false
 
-        if (AlarmRinger.ringing) showRingingDialog()
+        if (AlarmRinger.ringing) {
+            showRingingDialog()
+        }
+
         if (ready) {
-            // 낮·밤 자동 / 계절 자동 테마: 시간이 지나 바뀌었으면 다시 적용
+            // 테마 자동 적용
             if (themeIndex() != appliedTheme && !isEmbeddedActive()) {
                 applyTheme()
             }
+
+            // 메인 화면 갱신
             if (cur == 0 && (!isEmbeddedActive() || comingBack)) {
                 show(0)
             }
+
             WidgetProvider.refresh(this)
+
             Weather.refresh(this) {
                 runOnUiThread {
-                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
+                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) {
+                        show(0)
+                    }
                 }
             }
 
-            // 도착한 타임캡슐 보여주기 (앱 잠금이 풀린 상태에서만)
+            // 도착한 타임캡슐 확인
             if (!lockEnabled() || unlocked) {
                 Capsule.showDue(this)
-            }
-        }
-    }if (AlarmRinger.ringing) showRingingDialog()
-        if (ready) {
-            // 낮·밤 자동 / 계절 자동 테마: 시간이 지나 바뀌었으면 다시 적용
-            if (themeIndex() != appliedTheme && !isEmbeddedActive()) {
-                applyTheme()
-            }
-            if (cur == 0 && (!isEmbeddedActive() || comingBack)) {
-                show(0)
-            }
-            WidgetProvider.refresh(this)
-            Weather.refresh(this) {
-                runOnUiThread {
-                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
-                }
             }
         }
     }
