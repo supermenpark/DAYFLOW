@@ -652,7 +652,6 @@ class MainActivity : Activity() {
         }
         LocalMusic.onResult(requestCode, grantResults)
     }
-
     override fun onResume() {
         super.onResume()
 
@@ -677,6 +676,27 @@ class MainActivity : Activity() {
         keepNested = false
 
         if (AlarmRinger.ringing) showRingingDialog()
+        if (ready) {
+            // 낮·밤 자동 / 계절 자동 테마: 시간이 지나 바뀌었으면 다시 적용
+            if (themeIndex() != appliedTheme && !isEmbeddedActive()) {
+                applyTheme()
+            }
+            if (cur == 0 && (!isEmbeddedActive() || comingBack)) {
+                show(0)
+            }
+            WidgetProvider.refresh(this)
+            Weather.refresh(this) {
+                runOnUiThread {
+                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
+                }
+            }
+
+            // 도착한 타임캡슐 보여주기 (앱 잠금이 풀린 상태에서만)
+            if (!lockEnabled() || unlocked) {
+                Capsule.showDue(this)
+            }
+        }
+    }if (AlarmRinger.ringing) showRingingDialog()
         if (ready) {
             // 낮·밤 자동 / 계절 자동 테마: 시간이 지나 바뀌었으면 다시 적용
             if (themeIndex() != appliedTheme && !isEmbeddedActive()) {
