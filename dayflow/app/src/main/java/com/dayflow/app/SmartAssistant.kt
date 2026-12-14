@@ -848,3 +848,154 @@ private fun MainActivity.runSmartSearch(keyword: String) {
         .setPositiveButton("확인", null)
         .show()
 }
+internal fun MainActivity.showSmartPriorities() {
+    val (y, m, d) = smartToday()
+    val events = Scheduler.loadEvents(this, y, m, d)
+    val unfinished = events.filter { !isDone(it) }
+    val completed = events.filter { isDone(it) }
+
+    val root = smartRoot()
+    smartSection(root, "오늘의 우선순위")
+
+    root.addView(smartText("$y년 $m월 $d일"))
+    root.addView(smartText("전체 ${events.size}건 · 완료 ${completed.size}건 · 남은 일정 ${unfinished.size}건"))
+
+    unfinished.forEach {
+        root.addView(smartText("□ ${eventText(it)}"))
+    }
+
+    val percent = if (events.isEmpty()) 0 else completed.size * 100 / events.size
+    root.addView(smartText("오늘의 완료율 $percent%", 19f, true))
+
+    AlertDialog.Builder(this)
+        .setTitle("오늘의 우선순위")
+        .setView(ScrollView(this).apply { addView(root) })
+        .setPositiveButton("닫기", null)
+        .show()
+}
+
+internal fun MainActivity.showSmartAutoArrange() {
+    val (y, m, d) = smartToday()
+    val events = Scheduler.loadEvents(this, y, m, d)
+    val tasks = events.filter { !isDone(it) && !isTimed(it) }
+
+    val root = smartRoot()
+    smartSection(root, "스마트 일정 배치")
+
+    if (tasks.isEmpty()) {
+        root.addView(smartText("시간을 지정하지 않은 미완료 일정이 없습니다."))
+    } else {
+        tasks.forEach { task ->
+            smartButton(root, undone(task), "일정 확인") {
+                Toast.makeText(this, "기존 일정에서 시간을 지정해 주세요.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    AlertDialog.Builder(this)
+        .setTitle("스마트 일정 배치")
+        .setView(ScrollView(this).apply { addView(root) })
+        .setPositiveButton("닫기", null)
+        .show()
+}
+
+internal fun MainActivity.showSmartChecklist(y: Int, m: Int, d: Int) {
+    val prefs = getSharedPreferences("dayflow_smart_assistant", android.content.Context.MODE_PRIVATE)
+    val key = "checklist_${smartDateKey(y, m, d)}"
+    val root = smartRoot()
+
+    fun render() {
+        root.removeAllViews()
+        smartSection(root, "${m}월 ${d}일 준비물")
+
+        val items = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+
+        items.sorted().forEach { item ->
+            val done = item.startsWith("✓ ")
+            val name = item.removePrefix("✓ ")
+            val line = smartText((if (done) "☑ " else "□ ") + name)
+            line.setOnClickListener {
+                val updated = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+                updated.remove(item)
+                updated.add(if (done) name else "✓ $name")
+                prefs.edit().putStringSet(key, updated).apply()
+                render()
+            }
+            root.addView(line)
+        }
+
+        val add = smartText("＋ 준비물 추가", 15f, true)
+        add.setOnClickListener {
+            val input = EditText(this)
+            input.hint = "준비물 입력"
+            AlertDialog.Builder(this)
+                .setTitle("준비물 추가")
+                .setView(input)
+                .setPositiveButton("저장") { _, _ ->
+                    val name = input.text.toString().trim()
+                    if (name.isNotEmpty()) {
+                        val updated = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+                        updated.add(name)
+                        prefs.edit().putStringSet(key, updated).apply()
+                        render()
+                    }
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
+        root.addView(add)
+    }
+
+    render()
+    AlertDialog.Builder(this)
+        .setTitle("준비물 체크리스트")
+        .setView(ScrollView(this).apply { addView(root) })
+        .setPositiveButton("닫기", null)
+        .show()
+}
+
+internal fun MainActivity.showSmartSearch() {
+    val input = EditText(this)
+    input.hint = "일정 또는 메모 검색어"
+
+    AlertDialog.Builder(this)
+        .setTitle("DAYFLOW 통합 검색")
+        .setView(input)
+        .setPositiveButton("검색") { _, _ ->
+            val keyword = input.text.toString().trim()
+            if (keyword.isNotEmpty()) {
+                val now = Calendar.getInstance()
+                val results = mutableListOf<String>()
+
+                for (offset in -365..365) {
+                    val date = Calendar.getInstance().apply {
+                        timeInMillis = now.timeInMillis
+                        add(Calendar.DAY_OF_MONTH, offset)
+                    }
+                    val y = date.get(Calendar.YEAR)
+                    val m = date.get(Calendar.MONTH) + 1
+                    val d = date.get(Calendar.DAY_OF_MONTH)
+
+                    Scheduler.loadEvents(this, y, m, d).forEach {
+                        if (eventText(it).contains(keyword, true)) {
+                            results.add("일정 $y.$m.$d\n${eventText(it)}")
+                        }
+                    }
+
+                    val memo = Scheduler.getMemo(this, y, m, d)
+                    if (memo.contains(keyword, true)) {
+                        results.add("메모 $y.$m.$d\n$memo")
+                    }
+                }
+
+                AlertDialog.Builder(this)
+                    .setTitle("검색 결과 ${results.size}건")
+                    .setMessage(results.take(100).joinToString("\n\n"))
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+        }
+        .setNegativeButton("취소", null)
+        .show()
+}
+
