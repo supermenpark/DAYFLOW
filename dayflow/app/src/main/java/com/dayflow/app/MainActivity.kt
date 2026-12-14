@@ -1374,6 +1374,7 @@ class MainActivity : Activity() {
         addCard(root, reportCard(), 12)
         addCard(root, todayFocusCard(), 12)
         addCard(root, upcomingCard(), 12)
+        addCard(root, lifeHubCard(), 12)
         addCard(root, briefCard(), 20)
 
         drawMonth()
