@@ -591,9 +591,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     internal fun pickedRingtoneUri(data: Intent): Uri? {
         return data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    }    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         keepNested = true
 
@@ -652,22 +650,20 @@ class MainActivity : Activity() {
         }
         LocalMusic.onResult(requestCode, grantResults)
     }
-    
+
     override fun onResume() {
         super.onResume()
 
-        // 앱 잠금 확인
+        // 앱 잠금: 처음 열 때, 또는 30초 넘게 나갔다 오면 PIN을 다시 물음
         if (ready && lockEnabled()) {
-            val away = leftAt > 0L &&
-                System.currentTimeMillis() - leftAt > 30000L
-
+            val away = leftAt > 0L && System.currentTimeMillis() - leftAt > 30000L
             if (!unlocked || away) {
                 unlocked = false
                 showLockDialog()
             }
         }
 
-        // 외부 화면에서 돌아왔을 때 메뉴 상태 정리
+        // 앱을 잠시라도 나갔다 돌아오면 달력 화면으로 (사진·알람음 선택 등에서 돌아올 때는 유지)
         if (!keepNested && nestedDay != null && leftAt > 0L &&
             System.currentTimeMillis() - leftAt > 2000L
         ) {
@@ -675,36 +671,26 @@ class MainActivity : Activity() {
             nestedSection = null
             nestedSubAction = null
         }
-
         val comingBack = keepNested
         keepNested = false
 
-        if (AlarmRinger.ringing) {
-            showRingingDialog()
-        }
-
+        if (AlarmRinger.ringing) showRingingDialog()
         if (ready) {
-            // 테마 자동 적용
+            // 낮·밤 자동 / 계절 자동 테마: 시간이 지나 바뀌었으면 다시 적용
             if (themeIndex() != appliedTheme && !isEmbeddedActive()) {
                 applyTheme()
             }
-
-            // 메인 화면 갱신
             if (cur == 0 && (!isEmbeddedActive() || comingBack)) {
                 show(0)
             }
-
             WidgetProvider.refresh(this)
-
             Weather.refresh(this) {
                 runOnUiThread {
-                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) {
-                        show(0)
-                    }
+                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
                 }
             }
 
-            // 도착한 타임캡슐 확인
+            // 도착한 타임캡슐 보여주기 (앱 잠금이 풀린 상태에서만)
             if (!lockEnabled() || unlocked) {
                 Capsule.showDue(this)
             }
@@ -836,7 +822,7 @@ class MainActivity : Activity() {
         return box
     }
 
-            internal fun showMainMenu() {
+    internal fun showMainMenu() {
         val items = arrayOf<CharSequence>(
             "오늘로 이동",
             "🔍 일정·메모 검색",
@@ -859,6 +845,7 @@ class MainActivity : Activity() {
                 } else if (which == 2) {
                     pickTheme()
                 } else if (which == 3) {
+                    ShopLinks.onChanged = { drawMonth() }
                     ShopLinks.show(this, y, m, d)
                 } else if (which == 4) {
                     Capsule.list(this)
@@ -1209,9 +1196,7 @@ class MainActivity : Activity() {
         } else {
             super.onBackPressed()
         }
-    }
-
-    // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
+    }    // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
     internal fun buildEmbeddedScreen(
         title: String,
         backLabel: String,
@@ -1374,7 +1359,6 @@ class MainActivity : Activity() {
         addCard(root, reportCard(), 12)
         addCard(root, todayFocusCard(), 12)
         addCard(root, upcomingCard(), 12)
-        addCard(root, lifeHubCard(), 12)
         addCard(root, briefCard(), 20)
 
         drawMonth()
@@ -1581,6 +1565,9 @@ class MainActivity : Activity() {
         val tm = today.get(Calendar.MONTH) + 1
         val td = today.get(Calendar.DAY_OF_MONTH)
 
+        // 타임캡슐이 있는 날짜 (한 번만 읽어요)
+        val capsuleKeys = Capsule.dateKeys(this)
+
         todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
 
         var day = 1 - startOffset
@@ -1665,10 +1652,31 @@ class MainActivity : Activity() {
                     }
                 }
 
+                // 쇼핑 품목 🛒, 타임캡슐 💌 표시
+                if (inMonth) {
+                    val hasShop = ShopLinks.count(this, cy, cm, cd) > 0
+                    val hasCapsule = (cy * 10000 + cm * 100 + cd) in capsuleKeys
+                    if (hasShop || hasCapsule) {
+                        val mark = TextView(this)
+                        mark.text = (if (hasShop) "🛒" else "") + (if (hasCapsule) "💌" else "")
+                        mark.textSize = 8f
+                        mark.gravity = Gravity.CENTER
+                        cell.addView(mark)
+                    }
+                }
+
                 cell.setOnClickListener {
                     openNestedDay(cy, cm, cd, null, null)
                 }
-                weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(68), 1f))
+
+                // 날짜를 길게 누르면 그날 쇼핑 창
+                cell.setOnLongClickListener {
+                    ShopLinks.onChanged = { drawMonth() }
+                    ShopLinks.show(this, cy, cm, cd)
+                    true
+                }
+
+                weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(74), 1f))
                 day += 1
             }
             gridBox.addView(weekRow)
