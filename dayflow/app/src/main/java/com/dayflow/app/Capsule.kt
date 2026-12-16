@@ -14,6 +14,11 @@ import java.util.Calendar
 // 미래의 나에게 쓰는 글: 정한 날짜가 되면 열려요
 object Capsule {
     private const val PREF = "dayflow_capsule"
+
+    // 도착한 날 알림 시각 (다른 일정 알림과 겹치지 않게 7분으로 정함)
+    private const val ALERT_HOUR = 9
+    private const val ALERT_MIN = 7
+
     private var dialog: AlertDialog? = null
 
     class Item(
@@ -92,6 +97,50 @@ object Capsule {
         saveAll(c, list)
     }
 
+    // ───────── 도착 알림 (앱의 기존 알림 기능 사용) ─────────
+
+    private fun scheduleAlert(a: MainActivity, item: Item) {
+        try {
+            val t = Calendar.getInstance()
+            t.set(item.y, item.m - 1, item.d, ALERT_HOUR, ALERT_MIN, 0)
+            if (t.timeInMillis > System.currentTimeMillis()) {
+                Scheduler.schedule(
+                    a, item.y, item.m, item.d,
+                    ALERT_HOUR, ALERT_MIN, 0,
+                    "💌 타임캡슐이 도착했어요"
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun cancelAlert(a: MainActivity, item: Item) {
+        try {
+            // 같은 날짜에 열리지 않은 다른 캡슐이 남아 있으면 알림을 유지해요
+            val others = loadAll(a).any { it.id != item.id && it.key == item.key && !it.opened }
+            if (!others) {
+                Scheduler.cancel(a, item.y, item.m, item.d, ALERT_HOUR, ALERT_MIN, 0)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    // 앱을 열 때마다 아직 열리지 않은 캡슐의 알림을 다시 예약 (재설치·복구 후에도 안전)
+    fun rescheduleAll(a: MainActivity) {
+        loadAll(a).filter { !it.opened }.forEach { scheduleAlert(a, it) }
+    }
+
+    // 앱이 닫힐 때 열려 있는 창을 정리
+    fun dismiss() {
+        try {
+            dialog?.dismiss()
+        } catch (_: Exception) {
+        }
+        dialog = null
+    }
+
+    // ───────── 쓰기 ─────────
+
     // 새 캡슐 쓰기: 날짜 고르기 -> 글 쓰기
     fun write(a: MainActivity, onDone: () -> Unit) {
         val n = Calendar.getInstance()
@@ -123,10 +172,16 @@ object Capsule {
                     if (t.isEmpty()) {
                         Toast.makeText(a, "내용을 입력해 주세요", Toast.LENGTH_SHORT).show()
                     } else {
+                        val item = Item(System.currentTimeMillis(), yy, mm, dd, t, todayLabel(), false)
                         val list = loadAll(a)
-                        list.add(Item(System.currentTimeMillis(), yy, mm, dd, t, todayLabel(), false))
+                        list.add(item)
                         saveAll(a, list)
-                        Toast.makeText(a, "봉인했어요 💌 ${yy}년 ${mm}월 ${dd}일에 열려요", Toast.LENGTH_LONG).show()
+                        scheduleAlert(a, item)
+                        Toast.makeText(
+                            a,
+                            "봉인했어요 💌 ${yy}년 ${mm}월 ${dd}일에 열려요",
+                            Toast.LENGTH_LONG
+                        ).show()
                         onDone()
                     }
                 }
@@ -135,11 +190,15 @@ object Capsule {
         }
     }
 
+    // ───────── 도착한 캡슐 보여주기 ─────────
+
     // 도착한 캡슐을 하나씩 보여줌 (앱을 열 때 호출)
     fun showDue(a: MainActivity) {
         if (dialog?.isShowing == true) return
+        if (a.isFinishing || a.isDestroyed) return
         val item = due(a).firstOrNull() ?: return
-        dialog = AlertDialog.Builder(a)
+
+        val dlg = AlertDialog.Builder(a)
             .setTitle("💌 타임캡슐이 도착했어요")
             .setMessage("${item.written}의 내가 ${item.dateLabel}에 열어 보라고 남겼어요.\n\n${item.text}")
             .setCancelable(false)
@@ -148,10 +207,19 @@ object Capsule {
                 dialog = null
                 showDue(a)
             }
-            .show()
+            .create()
+
+        // 창이 닫히면 기록을 비워서, 화면이 다시 만들어져도 다음 캡슐이 뜨게 해요
+        dlg.setOnDismissListener {
+            if (dialog === dlg) dialog = null
+        }
+
+        dialog = dlg
+        dlg.show()
     }
 
-    // 목록
+    // ───────── 목록 · 상세 ─────────
+
     fun list(a: MainActivity) {
         val all = loadAll(a).sortedBy { it.key }
         val rows = mutableListOf<CharSequence>("➕ 새 타임캡슐 쓰기")
@@ -190,6 +258,7 @@ object Capsule {
                 AlertDialog.Builder(a)
                     .setMessage("이 타임캡슐을 삭제할까요? 되돌릴 수 없어요.")
                     .setPositiveButton("삭제") { _, _ ->
+                        cancelAlert(a, item)
                         saveAll(a, loadAll(a).filter { it.id != item.id })
                         Toast.makeText(a, "삭제했어요", Toast.LENGTH_SHORT).show()
                         list(a)
