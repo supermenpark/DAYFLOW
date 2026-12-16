@@ -19,6 +19,9 @@ import java.util.Locale
 object ShopLinks {
     private const val PREF = "dayflow_shop"
 
+    // 저장·삭제할 때마다 호출돼요 (달력 칸 표시를 새로 그리는 데 씀)
+    var onChanged: (() -> Unit)? = null
+
     class Item(val name: String, val url: String, val price: Long)
 
     private fun key(y: Int, m: Int, d: Int) = "$y-$m-$d"
@@ -46,6 +49,7 @@ object ShopLinks {
         val e = c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
         if (list.isEmpty()) e.remove(key(y, m, d)) else e.putString(key(y, m, d), a.toString())
         e.apply()
+        onChanged?.invoke()
     }
 
     fun count(c: Context, y: Int, m: Int, d: Int): Int = load(c, y, m, d).size
