@@ -19,10 +19,16 @@ import java.util.Locale
 object ShopLinks {
     private const val PREF = "dayflow_shop"
 
-    // 저장·삭제할 때마다 호출돼요 (달력 칸 표시를 새로 그리는 데 씀)
+    // 저장·삭제할 때마다 호출돼요 (화면 표시를 새로 그리는 데 씀)
     var onChanged: (() -> Unit)? = null
 
-    class Item(val name: String, val url: String, val price: Long)
+    // done: 구매 완료 표시 (예전에 저장한 품목은 자동으로 '구매 전'으로 읽어요)
+    class Item(
+        val name: String,
+        val url: String,
+        val price: Long,
+        val done: Boolean = false
+    )
 
     private fun key(y: Int, m: Int, d: Int) = "$y-$m-$d"
 
@@ -34,7 +40,14 @@ object ShopLinks {
             val a = JSONArray(raw)
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                out.add(Item(o.optString("name"), o.optString("url"), o.optLong("price", 0L)))
+                out.add(
+                    Item(
+                        o.optString("name"),
+                        o.optString("url"),
+                        o.optLong("price", 0L),
+                        o.optBoolean("done", false)
+                    )
+                )
             }
         } catch (_: Exception) {
         }
@@ -44,7 +57,13 @@ object ShopLinks {
     fun save(c: Context, y: Int, m: Int, d: Int, list: List<Item>) {
         val a = JSONArray()
         list.forEach {
-            a.put(JSONObject().put("name", it.name).put("url", it.url).put("price", it.price))
+            a.put(
+                JSONObject()
+                    .put("name", it.name)
+                    .put("url", it.url)
+                    .put("price", it.price)
+                    .put("done", it.done)
+            )
         }
         val e = c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
         if (list.isEmpty()) e.remove(key(y, m, d)) else e.putString(key(y, m, d), a.toString())
@@ -52,7 +71,9 @@ object ShopLinks {
         onChanged?.invoke()
     }
 
-    fun count(c: Context, y: Int, m: Int, d: Int): Int = load(c, y, m, d).size
+    // 아직 사지 않은 품목 수 (달력의 🛒 표시와 버튼 문구에 사용)
+    fun count(c: Context, y: Int, m: Int, d: Int): Int =
+        load(c, y, m, d).count { !it.done }
 
     private fun money(v: Long): String =
         if (v > 0) NumberFormat.getInstance(Locale.KOREA).format(v) + "원" else ""
@@ -83,7 +104,8 @@ object ShopLinks {
         rows.add("🔍 쿠팡에서 찾기")
         rows.add("🔍 네이버쇼핑에서 찾기")
         list.forEach {
-            rows.add(it.name + (if (it.price > 0) "  ·  " + money(it.price) else ""))
+            val price = if (it.price > 0) "  ·  " + money(it.price) else ""
+            rows.add((if (it.done) "✓ " else "") + it.name + price)
         }
         AlertDialog.Builder(a)
             .setTitle("🛒 ${m}월 ${d}일 쇼핑")
@@ -131,7 +153,7 @@ object ShopLinks {
                     if (u.isEmpty()) u = searchUrl(false, n)
                     val p = price.text.toString().trim().toLongOrNull() ?: 0L
                     val list = load(a, y, m, d)
-                    list.add(Item(n, u, p))
+                    list.add(Item(n, u, p, false))
                     save(a, y, m, d, list)
                     Toast.makeText(a, "저장했어요", Toast.LENGTH_SHORT).show()
                     show(a, y, m, d)
@@ -162,16 +184,34 @@ object ShopLinks {
         val list = load(a, y, m, d)
         if (index !in list.indices) return
         val item = list[index]
+
+        val options = arrayOf<CharSequence>(
+            "앱·웹으로 열기",
+            if (item.done) "구매 전으로 되돌리기" else "✓ 구매 완료로 표시",
+            "삭제하기"
+        )
+
         AlertDialog.Builder(a)
             .setTitle(item.name)
-            .setItems(arrayOf<CharSequence>("앱·웹으로 열기", "삭제하기")) { _, which ->
-                if (which == 0) {
-                    openUrl(a, item.url)
-                } else {
-                    list.removeAt(index)
-                    save(a, y, m, d, list)
-                    Toast.makeText(a, "삭제했어요", Toast.LENGTH_SHORT).show()
-                    show(a, y, m, d)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> openUrl(a, item.url)
+                    1 -> {
+                        list[index] = Item(item.name, item.url, item.price, !item.done)
+                        save(a, y, m, d, list)
+                        Toast.makeText(
+                            a,
+                            if (item.done) "구매 전으로 되돌렸어요" else "구매 완료로 표시했어요",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        show(a, y, m, d)
+                    }
+                    else -> {
+                        list.removeAt(index)
+                        save(a, y, m, d, list)
+                        Toast.makeText(a, "삭제했어요", Toast.LENGTH_SHORT).show()
+                        show(a, y, m, d)
+                    }
                 }
             }
             .setNegativeButton("닫기") { _, _ -> show(a, y, m, d) }
