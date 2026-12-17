@@ -86,24 +86,25 @@ internal fun MainActivity.luxBackground(radiusDp: Int, tone: Int = 0): Drawable 
     return layers
 }
 
-// 금테를 두른 올리브색 동그라미 + 아이콘
+// 얇은 금빛 테두리를 두른 밝은 샴페인색 동그라미 + 아이콘
+// (면이 밝아서 이모티콘이 선명하게 보이고, 테두리는 1dp로 가늘어요)
 internal fun MainActivity.luxBadge(icon: String, sizeDp: Int, tone: Int = 0): TextView {
     val ring = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(Color.parseColor("#F0D98F"), Color.parseColor("#A98332"))
+        intArrayOf(Color.parseColor("#F2DD98"), Color.parseColor("#B48D3A"))
     )
     ring.shape = GradientDrawable.OVAL
 
     val t = if (tone < 0) 0 else tone % 3
     val c1 = when (t) {
-        0 -> "#7A7C52"
-        1 -> "#6E7048"
-        else -> "#82805A"
+        0 -> "#FFFBEA"
+        1 -> "#FFF8E2"
+        else -> "#FDF7E4"
     }
     val c2 = when (t) {
-        0 -> "#4B4D2F"
-        1 -> "#44462A"
-        else -> "#54522F"
+        0 -> "#F1E3BC"
+        1 -> "#EFDFB3"
+        else -> "#EEE1BE"
     }
     val body = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
@@ -112,15 +113,16 @@ internal fun MainActivity.luxBadge(icon: String, sizeDp: Int, tone: Int = 0): Te
     body.shape = GradientDrawable.OVAL
 
     val layers = LayerDrawable(arrayOf<Drawable>(ring, body))
-    val inset = (1.5f * resources.displayMetrics.density).toInt()
+    val inset = dp(1)
     layers.setLayerInset(1, inset, inset, inset, inset)
 
     val v = TextView(this)
     v.text = icon
-    v.textSize = sizeDp * 0.4f
+    v.textSize = sizeDp * 0.42f
     v.gravity = Gravity.CENTER
     v.includeFontPadding = false
-    v.setTextColor(Color.parseColor("#FFF1C2"))
+    // 이모티콘은 자체 색으로 나오고, ＋ 같은 글자 아이콘은 진한 올리브색으로 나와요
+    v.setTextColor(Color.parseColor("#5A5430"))
     v.background = layers
     return v
 }
@@ -216,7 +218,7 @@ internal fun MainActivity.luxTile(tile: HubTile): LinearLayout {
     box.stateListAnimator = null
     box.elevation = dp(2).toFloat()
 
-    box.addView(luxBadge(tile.icon, 44, tile.tint), LinearLayout.LayoutParams(dp(44), dp(44)))
+    box.addView(luxBadge(tile.icon, 46, tile.tint), LinearLayout.LayoutParams(dp(46), dp(46)))
 
     val t = label(tile.title, 13.5f, true)
     t.setTextColor(Color.parseColor("#3F4128"))
@@ -256,9 +258,7 @@ internal fun MainActivity.addTileGrid(box: LinearLayout, tiles: List<HubTile>) {
         box.addView(row, LinearLayout.LayoutParams(-1, -2))
         i += 2
     }
-}
-
-// ───────── 날짜 화면 틀 ─────────
+}// ───────── 날짜 화면 틀 ─────────
 
 internal fun MainActivity.buildNestedFrame(y: Int, m: Int, d: Int): View {
     val sv = ScrollView(this)
@@ -500,9 +500,7 @@ internal fun MainActivity.buildDayHubContent(box: LinearLayout, y: Int, m: Int, 
     )
 
     addTileGrid(box, tiles)
-}
-
-internal fun MainActivity.buildMemoFrameContent(box: LinearLayout, y: Int, m: Int, d: Int) {
+}internal fun MainActivity.buildMemoFrameContent(box: LinearLayout, y: Int, m: Int, d: Int) {
     val isSubActive = nestedSubAction == "memo_view"
 
     if (!isSubActive) {
