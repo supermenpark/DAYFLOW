@@ -1,4 +1,3 @@
-
 package com.dayflow.app
 
 import android.app.Activity
@@ -14,6 +13,7 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -25,7 +25,13 @@ class DayActivity : Activity() {
     private var m = 0
     private var d = 0
 
+    // 일정 날짜는 달력에서 선택한 날짜와 별도로 관리
+    private var eventYear = 0
+    private var eventMonth = 0
+    private var eventDay = 0
+
     private lateinit var eventBox: LinearLayout
+    private lateinit var eventDateLabel: TextView
     private lateinit var titleInput: EditText
     private lateinit var hourInput: EditText
     private lateinit var minInput: EditText
@@ -461,6 +467,110 @@ class DayActivity : Activity() {
 
         showMemoMusic()
         addCard(root, mc)
+    }    // 해당 월의 마지막 날짜 계산
+    private fun daysInMonth(year: Int, month: Int): Int {
+        val calendar = Calendar.getInstance()
+        calendar.clear()
+        calendar.set(year, month - 1, 1)
+        return calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
+    // 일정 날짜 표시
+    private fun updateEventDateLabel() {
+        eventDateLabel.text =
+            "일정 날짜  ${eventYear}년 ${eventMonth}월 ${eventDay}일"
+    }
+
+    // 년·월·일 스크롤 날짜 선택
+    private fun showEventDatePicker() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+        }
+
+        val yearPicker = NumberPicker(this).apply {
+            minValue = 1920
+            maxValue = 2100
+            value = eventYear
+            wrapSelectorWheel = false
+        }
+
+        val monthPicker = NumberPicker(this).apply {
+            minValue = 1
+            maxValue = 12
+            value = eventMonth
+            wrapSelectorWheel = true
+        }
+
+        val dayPicker = NumberPicker(this).apply {
+            minValue = 1
+            maxValue = daysInMonth(eventYear, eventMonth)
+            value = eventDay.coerceIn(1, maxValue)
+            wrapSelectorWheel = true
+        }
+
+        fun refreshDayRange() {
+            val maxDay = daysInMonth(
+                yearPicker.value,
+                monthPicker.value
+            )
+
+            dayPicker.maxValue = maxDay
+
+            if (dayPicker.value > maxDay) {
+                dayPicker.value = maxDay
+            }
+        }
+
+        yearPicker.setOnValueChangedListener { _, _, _ ->
+            refreshDayRange()
+        }
+
+        monthPicker.setOnValueChangedListener { _, _, _ ->
+            refreshDayRange()
+        }
+
+        container.addView(
+            yearPicker,
+            LinearLayout.LayoutParams(0, dp(150), 1.2f)
+        )
+
+        container.addView(
+            label("년", 14f, true, ink)
+        )
+
+        container.addView(
+            monthPicker,
+            LinearLayout.LayoutParams(0, dp(150), 1f)
+        )
+
+        container.addView(
+            label("월", 14f, true, ink)
+        )
+
+        container.addView(
+            dayPicker,
+            LinearLayout.LayoutParams(0, dp(150), 1f)
+        )
+
+        container.addView(
+            label("일", 14f, true, ink)
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("일정 날짜 선택")
+            .setView(container)
+            .setPositiveButton("선택") { _, _ ->
+                eventYear = yearPicker.value
+                eventMonth = monthPicker.value
+                eventDay = dayPicker.value
+
+                updateEventDateLabel()
+                showEvents()
+            }
+            .setNegativeButton("취소", null)
+            .show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -469,6 +579,11 @@ class DayActivity : Activity() {
         y = intent.getIntExtra("y", 2026)
         m = intent.getIntExtra("m", 1)
         d = intent.getIntExtra("d", 1)
+
+        // 최초 일정 날짜는 현재 달력 선택 날짜로 설정
+        eventYear = y
+        eventMonth = m
+        eventDay = d
 
         window.statusBarColor =
             Color.parseColor("#6E7048")
@@ -487,7 +602,6 @@ class DayActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
 
-        // 수정: ScrollView.LayoutParams 대신 일반 ViewGroup.LayoutParams 사용
         scroll.addView(
             root,
             android.view.ViewGroup.LayoutParams(-1, -2)
@@ -613,7 +727,6 @@ class DayActivity : Activity() {
             )
         }
 
-        // 수정: Kotlin 문자열 보간 변수명 명확하게 구분
         plate.addView(
             serif(
                 "${m}월 ${d}일 ${dow}요일",
@@ -723,6 +836,38 @@ class DayActivity : Activity() {
         ec.addView(
             cardTitle("🗓", "일정")
         )
+
+        // 일정 날짜 표시 및 변경 버튼
+        val eventDateRow = LinearLayout(this)
+        eventDateRow.orientation = LinearLayout.HORIZONTAL
+        eventDateRow.gravity = Gravity.CENTER_VERTICAL
+        eventDateRow.setPadding(0, dp(10), 0, dp(8))
+
+        eventDateLabel = label(
+            "",
+            14f,
+            true,
+            olive
+        )
+
+        eventDateRow.addView(
+            eventDateLabel,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        val dateButton = button("날짜 변경", 2)
+
+        dateButton.setOnClickListener {
+            showEventDatePicker()
+        }
+
+        eventDateRow.addView(
+            dateButton,
+            LinearLayout.LayoutParams(dp(100), -2)
+        )
+
+        ec.addView(eventDateRow)
+        updateEventDateLabel()
 
         eventBox = LinearLayout(this)
         eventBox.orientation = LinearLayout.VERTICAL
@@ -877,9 +1022,7 @@ class DayActivity : Activity() {
         setContentView(scroll)
 
         showEvents()
-    }
-
-    // 일정 추가 및 알림 예약
+    }    // 일정 추가 및 알림 예약
     private fun addEvent() {
         val h = hourInput.text.toString()
             .trim()
@@ -922,13 +1065,13 @@ class DayActivity : Activity() {
         if (chkDay1.isChecked) codes.add("1")
         if (chkDay2.isChecked) codes.add("2")
 
-        // 알림 예약
+        // 선택한 일정 날짜로 알림 예약
         for (code in codes) {
             Scheduler.schedule(
                 this,
-                y,
-                m,
-                d,
+                eventYear,
+                eventMonth,
+                eventDay,
                 h,
                 mi,
                 code.toInt(),
@@ -936,12 +1079,12 @@ class DayActivity : Activity() {
             )
         }
 
-        // 일정 저장
+        // 선택한 일정 날짜에 저장
         val list = Scheduler.loadEvents(
             this,
-            y,
-            m,
-            d
+            eventYear,
+            eventMonth,
+            eventDay
         )
 
         list.add(
@@ -953,9 +1096,9 @@ class DayActivity : Activity() {
 
         Scheduler.saveEvents(
             this,
-            y,
-            m,
-            d,
+            eventYear,
+            eventMonth,
+            eventDay,
             list
         )
 
@@ -978,9 +1121,9 @@ class DayActivity : Activity() {
 
         val events = Scheduler.loadEvents(
             this,
-            y,
-            m,
-            d
+            eventYear,
+            eventMonth,
+            eventDay
         )
 
         if (events.isEmpty()) {
@@ -1039,6 +1182,8 @@ class DayActivity : Activity() {
                 line += "\n    알림 " +
                     notifications.joinToString(", ") +
                     "  (길게 누르면 삭제)"
+            } else {
+                line += "\n    (길게 누르면 삭제)"
             }
 
             val tv = label(
@@ -1085,9 +1230,9 @@ class DayActivity : Activity() {
     private fun removeEvent(idx: Int) {
         val cur = Scheduler.loadEvents(
             this,
-            y,
-            m,
-            d
+            eventYear,
+            eventMonth,
+            eventDay
         )
 
         if (idx < cur.size) {
@@ -1103,9 +1248,9 @@ class DayActivity : Activity() {
                     if (off != null) {
                         Scheduler.cancel(
                             this,
-                            y,
-                            m,
-                            d,
+                            eventYear,
+                            eventMonth,
+                            eventDay,
                             h,
                             mi,
                             off
@@ -1118,9 +1263,9 @@ class DayActivity : Activity() {
 
             Scheduler.saveEvents(
                 this,
-                y,
-                m,
-                d,
+                eventYear,
+                eventMonth,
+                eventDay,
                 cur
             )
         }
