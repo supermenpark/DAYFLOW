@@ -20,20 +20,19 @@ class AlarmReceiver : BroadcastReceiver() {
         val text = intent.getStringExtra("text") ?: "등록한 일정이 있어요."
         val id = intent.getIntExtra("id", 0)
 
-        if (
-            Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(
+        if (Build.VERSION.SDK_INT >= 33) {
+            val granted = context.checkSelfPermission(
                 Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!granted) return
         }
 
-        val nm = context.getSystemService(
+        val manager = context.getSystemService(
             Context.NOTIFICATION_SERVICE
         ) as NotificationManager
 
-        val channelId = "dayflow_alarm"
+        val channelId = "dayflow_schedule_notice"
 
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(
@@ -41,20 +40,25 @@ class AlarmReceiver : BroadcastReceiver() {
                 "DAYFLOW 일정 알림",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "등록한 일정과 날짜 알림"
+                description = "등록한 일정의 날짜 및 시간 알림"
                 enableVibration(true)
                 setShowBadge(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
 
-            nm.createNotificationChannel(channel)
+            manager.createNotificationChannel(channel)
         }
 
-        val open = Intent(
+        val openIntent = Intent(
             context,
             MainActivity::class.java
         ).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
+
+            putExtra("eventYear", intent.getIntExtra("eventYear", 0))
+            putExtra("eventMonth", intent.getIntExtra("eventMonth", 0))
+            putExtra("eventDay", intent.getIntExtra("eventDay", 0))
         }
 
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -64,10 +68,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 0
             }
 
-        val pi = PendingIntent.getActivity(
+        val contentIntent = PendingIntent.getActivity(
             context,
             id,
-            open,
+            openIntent,
             flags
         )
 
@@ -83,14 +87,14 @@ class AlarmReceiver : BroadcastReceiver() {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(pi)
+            .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_EVENT)
             .setPriority(Notification.PRIORITY_HIGH)
             .setDefaults(Notification.DEFAULT_ALL)
 
         try {
-            nm.notify(id, builder.build())
+            manager.notify(id, builder.build())
         } catch (_: SecurityException) {
         } catch (_: Exception) {
         }
