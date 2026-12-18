@@ -1,8 +1,6 @@
-
 package com.dayflow.app
 
 import android.Manifest
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,42 +9,35 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 
 class AlarmReceiver : BroadcastReceiver() {
 
-    override fun onReceive(context: Context, intent: Intent) {
+    companion object {
+        const val CHANNEL_ID = "dayflow_alarm"
+    }
 
-        val title = intent.getStringExtra("title") ?: "DAYFLOW 일정"
-        val text = intent.getStringExtra("text") ?: "등록한 일정이 있어요."
-        val id = intent.getIntExtra("id", 0)
+    override fun onReceive(
+        context: Context,
+        intent: Intent
+    ) {
+        val title = intent.getStringExtra("title")
+            ?: "DAYFLOW 일정 알림"
 
-        if (Build.VERSION.SDK_INT >= 33) {
-            val granted = context.checkSelfPermission(
+        val year = intent.getIntExtra("year", 0)
+        val month = intent.getIntExtra("month", 0)
+        val day = intent.getIntExtra("day", 0)
+
+        createNotificationChannel(context)
+
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(
                 Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-
-            if (!granted) return
-        }
-
-        val manager = context.getSystemService(
-            Context.NOTIFICATION_SERVICE
-        ) as NotificationManager
-
-        val channelId = "dayflow_schedule_notice"
-
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(
-                channelId,
-                "DAYFLOW 일정 알림",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "등록한 일정의 날짜 및 시간 알림"
-                enableVibration(true)
-                setShowBadge(true)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
-
-            manager.createNotificationChannel(channel)
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
         }
 
         val openIntent = Intent(
@@ -56,47 +47,66 @@ class AlarmReceiver : BroadcastReceiver() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
 
-            putExtra("eventYear", intent.getIntExtra("eventYear", 0))
-            putExtra("eventMonth", intent.getIntExtra("eventMonth", 0))
-            putExtra("eventDay", intent.getIntExtra("eventDay", 0))
+            putExtra("eventYear", year)
+            putExtra("eventMonth", month)
+            putExtra("eventDay", day)
         }
 
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-            if (Build.VERSION.SDK_INT >= 23) {
-                PendingIntent.FLAG_IMMUTABLE
-            } else {
-                0
-            }
-
-        val contentIntent = PendingIntent.getActivity(
+        val pendingIntent = PendingIntent.getActivity(
             context,
-            id,
+            year * 10000 + month * 100 + day,
             openIntent,
-            flags
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(context, channelId)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }
-
-        builder
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(contentIntent)
+        val notification = NotificationCompat.Builder(
+            context,
+            CHANNEL_ID
+        )
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("DAYFLOW 일정 알림")
+            .setContentText(title)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(title)
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_EVENT)
-            .setPriority(Notification.PRIORITY_HIGH)
-            .setDefaults(Notification.DEFAULT_ALL)
+            .setContentIntent(pendingIntent)
+            .build()
 
         try {
-            manager.notify(id, builder.build())
+            NotificationManagerCompat
+                .from(context)
+                .notify(
+                    year * 10000 + month * 100 + day,
+                    notification
+                )
         } catch (_: SecurityException) {
-        } catch (_: Exception) {
+        }
+    }
+
+    private fun createNotificationChannel(
+        context: Context
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "DAYFLOW 일정 알림",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "등록한 일정과 약속을 알려드립니다."
+                enableVibration(true)
+            }
+
+            val manager = context.getSystemService(
+                Context.NOTIFICATION_SERVICE
+            ) as NotificationManager
+
+            manager.createNotificationChannel(channel)
         }
     }
 }
