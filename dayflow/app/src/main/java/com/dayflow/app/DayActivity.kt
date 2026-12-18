@@ -1,3 +1,4 @@
+
 package com.dayflow.app
 
 import android.app.Activity
@@ -25,7 +26,6 @@ class DayActivity : Activity() {
     private var m = 0
     private var d = 0
 
-    // 일정 날짜는 달력에서 선택한 날짜와 별도로 관리
     private var eventYear = 0
     private var eventMonth = 0
     private var eventDay = 0
@@ -41,7 +41,6 @@ class DayActivity : Activity() {
     private lateinit var chkDay2: CheckBox
     private lateinit var musicInfo: TextView
 
-    // DAYFLOW 올리브 골드 색상
     private val ink = "#413D35"
     private val sub = "#77735F"
     private val olive = "#696548"
@@ -467,8 +466,13 @@ class DayActivity : Activity() {
 
         showMemoMusic()
         addCard(root, mc)
-    }    // 해당 월의 마지막 날짜 계산
-    private fun daysInMonth(year: Int, month: Int): Int {
+    }
+
+    // 해당 월의 마지막 날짜 계산
+    private fun daysInMonth(
+        year: Int,
+        month: Int
+    ): Int {
         val calendar = Calendar.getInstance()
         calendar.clear()
         calendar.set(year, month - 1, 1)
@@ -492,14 +496,14 @@ class DayActivity : Activity() {
         val yearPicker = NumberPicker(this).apply {
             minValue = 1920
             maxValue = 2100
-            value = eventYear
+            value = eventYear.coerceIn(1920, 2100)
             wrapSelectorWheel = false
         }
 
         val monthPicker = NumberPicker(this).apply {
             minValue = 1
             maxValue = 12
-            value = eventMonth
+            value = eventMonth.coerceIn(1, 12)
             wrapSelectorWheel = true
         }
 
@@ -562,6 +566,7 @@ class DayActivity : Activity() {
             .setTitle("일정 날짜 선택")
             .setView(container)
             .setPositiveButton("선택") { _, _ ->
+
                 eventYear = yearPicker.value
                 eventMonth = monthPicker.value
                 eventDay = dayPicker.value
@@ -580,7 +585,6 @@ class DayActivity : Activity() {
         m = intent.getIntExtra("m", 1)
         d = intent.getIntExtra("d", 1)
 
-        // 최초 일정 날짜는 현재 달력 선택 날짜로 설정
         eventYear = y
         eventMonth = m
         eventDay = d
@@ -752,7 +756,6 @@ class DayActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2)
         )
 
-        // 헤더와 카드 사이 여백
         val spacer = View(this)
 
         root.addView(
@@ -837,7 +840,6 @@ class DayActivity : Activity() {
             cardTitle("🗓", "일정")
         )
 
-        // 일정 날짜 표시 및 변경 버튼
         val eventDateRow = LinearLayout(this)
         eventDateRow.orientation = LinearLayout.HORIZONTAL
         eventDateRow.gravity = Gravity.CENTER_VERTICAL
@@ -1022,8 +1024,11 @@ class DayActivity : Activity() {
         setContentView(scroll)
 
         showEvents()
-    }    // 일정 추가 및 알림 예약
+    }
+
+    // 일정 추가 및 알림 예약
     private fun addEvent() {
+
         val h = hourInput.text.toString()
             .trim()
             .toIntOrNull()
@@ -1039,8 +1044,8 @@ class DayActivity : Activity() {
 
         if (
             h == null || mi == null ||
-            h < 0 || h > 23 ||
-            mi < 0 || mi > 59
+            h !in 0..23 ||
+            mi !in 0..59
         ) {
             Toast.makeText(
                 this,
@@ -1065,21 +1070,41 @@ class DayActivity : Activity() {
         if (chkDay1.isChecked) codes.add("1")
         if (chkDay2.isChecked) codes.add("2")
 
-        // 선택한 일정 날짜로 알림 예약
-        for (code in codes) {
-            Scheduler.schedule(
+        if (codes.isEmpty()) {
+            Toast.makeText(
                 this,
+                "알림 날짜를 하나 이상 선택해 주세요.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        // 실제 날짜 유효성 검사
+        val eventCalendar = Calendar.getInstance().apply {
+            isLenient = false
+        }
+
+        try {
+            eventCalendar.clear()
+            eventCalendar.set(
                 eventYear,
-                eventMonth,
+                eventMonth - 1,
                 eventDay,
                 h,
                 mi,
-                code.toInt(),
-                title
+                0
             )
+            eventCalendar.getTimeInMillis()
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "일정 날짜를 다시 확인해 주세요.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
         }
 
-        // 선택한 일정 날짜에 저장
+        // 같은 날짜·시간·제목의 중복 일정 방지
         val list = Scheduler.loadEvents(
             this,
             eventYear,
@@ -1087,12 +1112,30 @@ class DayActivity : Activity() {
             eventDay
         )
 
-        list.add(
-            h.toString() + "|" +
-                mi + "|" +
-                title + "|" +
-                codes.joinToString(",")
-        )
+        val duplicate = list.any { raw ->
+            val p = raw.split("|")
+            p.size >= 3 &&
+                p[0] == h.toString() &&
+                p[1] == mi.toString() &&
+                p[2] == title
+        }
+
+        if (duplicate) {
+            Toast.makeText(
+                this,
+                "이미 등록된 일정이에요.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val eventText = h.toString() +
+            "|" + mi +
+            "|" + title +
+            "|" + codes.joinToString(",")
+
+        // 먼저 일정 저장
+        list.add(eventText)
 
         Scheduler.saveEvents(
             this,
@@ -1102,21 +1145,55 @@ class DayActivity : Activity() {
             list
         )
 
+        // 저장 후 선택한 알림 예약
+        var scheduledCount = 0
+
+        for (code in codes) {
+            val off = code.toIntOrNull() ?: continue
+
+            if (
+                Scheduler.schedule(
+                    this,
+                    eventYear,
+                    eventMonth,
+                    eventDay,
+                    h,
+                    mi,
+                    off,
+                    title
+                )
+            ) {
+                scheduledCount++
+            }
+        }
+
         hourInput.setText("")
         minInput.setText("")
         titleInput.setText("")
 
         showEvents()
 
+        val message = when {
+            scheduledCount == codes.size ->
+                "일정 저장 및 알림 예약 완료"
+
+            scheduledCount > 0 ->
+                "일정은 저장됐고 일부 알림만 예약됐어요."
+
+            else ->
+                "일정은 저장됐지만 알림 예약 시간이 지났거나 권한을 확인해야 해요."
+        }
+
         Toast.makeText(
             this,
-            "일정과 알림이 저장됨",
-            Toast.LENGTH_SHORT
+            message,
+            Toast.LENGTH_LONG
         ).show()
     }
 
     // 일정 목록 표시
     private fun showEvents() {
+
         eventBox.removeAllViews()
 
         val events = Scheduler.loadEvents(
@@ -1125,6 +1202,22 @@ class DayActivity : Activity() {
             eventMonth,
             eventDay
         )
+
+        val countLabel = label(
+            "등록된 일정 ${events.size}건",
+            13f,
+            true,
+            olive
+        )
+
+        countLabel.setPadding(
+            0,
+            dp(6),
+            0,
+            dp(6)
+        )
+
+        eventBox.addView(countLabel)
 
         if (events.isEmpty()) {
             val none = label(
@@ -1145,6 +1238,7 @@ class DayActivity : Activity() {
         }
 
         for (i in events.indices) {
+
             val parts = events[i].split("|")
 
             if (parts.size < 3) continue
@@ -1161,16 +1255,10 @@ class DayActivity : Activity() {
             val notifications = ArrayList<String>()
 
             for (cd in codes.split(",")) {
-                if (cd == "0") {
-                    notifications.add("당일")
-                }
-
-                if (cd == "1") {
-                    notifications.add("하루 전")
-                }
-
-                if (cd == "2") {
-                    notifications.add("이틀 전")
+                when (cd.trim()) {
+                    "0" -> notifications.add("당일")
+                    "1" -> notifications.add("하루 전")
+                    "2" -> notifications.add("이틀 전")
                 }
             }
 
@@ -1180,11 +1268,10 @@ class DayActivity : Activity() {
 
             if (notifications.isNotEmpty()) {
                 line += "\n    알림 " +
-                    notifications.joinToString(", ") +
-                    "  (길게 누르면 삭제)"
-            } else {
-                line += "\n    (길게 누르면 삭제)"
+                    notifications.joinToString(", ")
             }
+
+            line += "\n    길게 누르면 삭제"
 
             val tv = label(
                 line,
@@ -1209,7 +1296,7 @@ class DayActivity : Activity() {
             val index = i
 
             tv.setOnLongClickListener {
-                removeEvent(index)
+                confirmRemoveEvent(index)
                 true
             }
 
@@ -1226,8 +1313,21 @@ class DayActivity : Activity() {
         }
     }
 
+    // 일정 삭제 확인
+    private fun confirmRemoveEvent(idx: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("일정 삭제")
+            .setMessage("이 일정과 예약된 알림을 삭제할까요?")
+            .setPositiveButton("삭제") { _, _ ->
+                removeEvent(idx)
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
     // 일정 삭제 및 예약 알림 취소
     private fun removeEvent(idx: Int) {
+
         val cur = Scheduler.loadEvents(
             this,
             eventYear,
@@ -1235,40 +1335,42 @@ class DayActivity : Activity() {
             eventDay
         )
 
-        if (idx < cur.size) {
-            val parts = cur[idx].split("|")
+        if (idx !in cur.indices) return
 
-            if (parts.size > 3) {
-                val h = parts[0].toIntOrNull() ?: 0
-                val mi = parts[1].toIntOrNull() ?: 0
+        val parts = cur[idx].split("|")
 
-                for (cd in parts[3].split(",")) {
-                    val off = cd.toIntOrNull()
+        if (parts.size > 3) {
 
-                    if (off != null) {
-                        Scheduler.cancel(
-                            this,
-                            eventYear,
-                            eventMonth,
-                            eventDay,
-                            h,
-                            mi,
-                            off
-                        )
-                    }
-                }
+            val h = parts[0].toIntOrNull() ?: 0
+            val mi = parts[1].toIntOrNull() ?: 0
+
+            for (cd in parts[3].split(",")) {
+
+                val off = cd.trim().toIntOrNull() ?: continue
+
+                if (off !in 0..2) continue
+
+                Scheduler.cancel(
+                    this,
+                    eventYear,
+                    eventMonth,
+                    eventDay,
+                    h,
+                    mi,
+                    off
+                )
             }
-
-            cur.removeAt(idx)
-
-            Scheduler.saveEvents(
-                this,
-                eventYear,
-                eventMonth,
-                eventDay,
-                cur
-            )
         }
+
+        cur.removeAt(idx)
+
+        Scheduler.saveEvents(
+            this,
+            eventYear,
+            eventMonth,
+            eventDay,
+            cur
+        )
 
         showEvents()
 
@@ -1281,11 +1383,11 @@ class DayActivity : Activity() {
 
     // 화면을 벗어날 때 데이터 백업 동기화
     override fun onStop() {
-        super.onStop()
-
         try {
             DataMirror.saveIfReady(this)
         } catch (_: Throwable) {
         }
+
+        super.onStop()
     }
 }
