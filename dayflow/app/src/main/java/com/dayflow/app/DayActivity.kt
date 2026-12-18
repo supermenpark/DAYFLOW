@@ -1149,4 +1149,3 @@ class DayActivity : Activity() {
         showEvents()
     }
 }
-
