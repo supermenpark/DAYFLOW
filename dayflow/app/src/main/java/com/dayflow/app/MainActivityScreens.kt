@@ -86,15 +86,9 @@ internal fun MainActivity.luxBackground(radiusDp: Int, tone: Int = 0): Drawable 
     return layers
 }
 
-// 얇은 금빛 테두리를 두른 밝은 샴페인색 동그라미 + 아이콘
-// (면이 밝아서 이모티콘이 선명하게 보이고, 테두리는 1dp로 가늘어요)
+// 밝은 샴페인색 동그라미 + 아이콘.
+// 테두리는 가는 금빛이 한 바퀴씩 계속 돌아요 (칸마다 속도가 조금씩 달라요)
 internal fun MainActivity.luxBadge(icon: String, sizeDp: Int, tone: Int = 0): TextView {
-    val ring = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(Color.parseColor("#F2DD98"), Color.parseColor("#B48D3A"))
-    )
-    ring.shape = GradientDrawable.OVAL
-
     val t = if (tone < 0) 0 else tone % 3
     val c1 = when (t) {
         0 -> "#FFFBEA"
@@ -112,18 +106,18 @@ internal fun MainActivity.luxBadge(icon: String, sizeDp: Int, tone: Int = 0): Te
     )
     body.shape = GradientDrawable.OVAL
 
-    val layers = LayerDrawable(arrayOf<Drawable>(ring, body))
-    val inset = dp(1)
-    layers.setLayerInset(1, inset, inset, inset, inset)
+    // 반지름을 크기의 절반으로 주면 테두리가 완전한 원이 돼요
+    val period = 3000L + t * 450L
 
     val v = TextView(this)
     v.text = icon
     v.textSize = sizeDp * 0.42f
     v.gravity = Gravity.CENTER
     v.includeFontPadding = false
+    v.setPadding(dp(2), dp(2), dp(2), dp(2))
     // 이모티콘은 자체 색으로 나오고, ＋ 같은 글자 아이콘은 진한 올리브색으로 나와요
     v.setTextColor(Color.parseColor("#5A5430"))
-    v.background = layers
+    v.background = goldBorder(body, sizeDp / 2, 1.8f, period, false)
     return v
 }
 
