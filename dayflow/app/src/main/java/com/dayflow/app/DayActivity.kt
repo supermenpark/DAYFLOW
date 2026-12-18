@@ -487,9 +487,10 @@ class DayActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
 
+        // 수정: ScrollView.LayoutParams 대신 일반 ViewGroup.LayoutParams 사용
         scroll.addView(
             root,
-            ScrollView.LayoutParams(-1, -2)
+            android.view.ViewGroup.LayoutParams(-1, -2)
         )
 
         val calendar = Calendar.getInstance()
@@ -612,9 +613,10 @@ class DayActivity : Activity() {
             )
         }
 
+        // 수정: Kotlin 문자열 보간 변수명 명확하게 구분
         plate.addView(
             serif(
-                "$m월 $d일 $dow요일",
+                "${m}월 ${d}일 ${dow}요일",
                 26f,
                 true,
                 "#FFE9A6"
