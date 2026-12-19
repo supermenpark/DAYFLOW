@@ -1019,9 +1019,7 @@ class MainActivity : Activity() {
             permissions,
             grantResults
         )
-        keepNested = true
-
-        if (requestCode == REQ_NOTIFICATION) {
+        keepNested = true        if (requestCode == REQ_NOTIFICATION) {
             return
         }
         LocalMusic.onResult(
@@ -1099,7 +1097,9 @@ class MainActivity : Activity() {
                 Capsule.showDue(this)
             }
         }
-    }    internal fun showRingingDialog() {
+    }
+
+    internal fun showRingingDialog() {
         if (ringDialog?.isShowing == true) return
 
         ringDialog = AlertDialog.Builder(this)
@@ -1164,7 +1164,9 @@ class MainActivity : Activity() {
             AlarmRinger.uri(this)
         )
         startActivityForResult(i, REQ_RINGTONE)
-    }    // ───────── 목업 디자인: 상단 헤더 ─────────
+    }
+
+    // ───────── 목업 디자인: 상단 헤더 ─────────
 
     internal fun quoteOfDay(): String {
         val quotes = arrayOf(
@@ -1893,7 +1895,9 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) {
         }
-    }    // 고른 파일이 새 앱 형식이 아닐 때 파일 앞부분을 화면에 보여줌
+    }
+
+    // 고른 파일이 새 앱 형식이 아닐 때 파일 앞부분을 화면에 보여줌
     internal fun showBackupDiagnosis(uri: Uri) {
         var info = "파일을 읽지 못했어요."
 
@@ -2086,9 +2090,7 @@ class MainActivity : Activity() {
         )
 
         return col
-    }
-
-    internal fun circleButton(text: String): TextView {
+    }    internal fun circleButton(text: String): TextView {
         val t = label(text, 22f, true)
         t.gravity = Gravity.CENTER
         t.setTextColor(
@@ -2194,7 +2196,8 @@ class MainActivity : Activity() {
             dp(12)
         )
 
-        val head = LinearLayout(this)        head.gravity = Gravity.CENTER_VERTICAL
+        val head = LinearLayout(this)
+        head.gravity = Gravity.CENTER_VERTICAL
         head.setPadding(
             dp(6),
             dp(10),
