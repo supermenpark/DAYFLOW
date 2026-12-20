@@ -674,7 +674,13 @@ internal fun MainActivity.buildMyFrameContent(box: LinearLayout) {
                         Toast.makeText(this, "백업하지 못했어요", Toast.LENGTH_SHORT).show()
                     }
                 }
-
+                addPanelItem(panel, "🔎 자동복구 상태 확인") {
+                    AlertDialog.Builder(this)
+                        .setTitle("자동복구 상태")
+                        .setMessage(DataMirror.status(this))
+                        .setPositiveButton("확인", null)
+                        .show()
+                }
                 addPanelItem(panel, "📥 백업 파일 골라서 불러오기") {
                     pickBackupFile()
                 }
