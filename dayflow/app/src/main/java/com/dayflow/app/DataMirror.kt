@@ -1,61 +1,31 @@
 package com.dayflow.app
 
-import android.app.Activity
-import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Context
-import android.content.DialogInterface
-import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.ColorFilter
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.SweepGradient
-import android.graphics.Typeface
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.LayerDrawable
-import android.icu.util.ChineseCalendar
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
-import android.os.SystemClock
 import android.os.Environment
 import android.provider.MediaStore
-import android.speech.RecognizerIntent
-import android.text.InputFilter
-import android.text.InputType
-import android.text.TextUtils
-import android.view.Gravity
-import android.view.View
-import android.widget.EditText
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.NumberPicker
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
-import java.util.Calendar
-import java.util.GregorianCalendar
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
-// 앱 데이터(일정·메모·D-day·기분·생일 등)를 휴대폰에 자동으로 복사해 두고,
-// 재설치 후 다시 불러오는 도구 (앱을 지워도 남는 전용 폴더 + 문서/DAYFLOW 폴더)
+// 앱 데이터(일정·메모·D-day·기분·쇼핑·타임캡슐 등)를 휴대폰에 자동으로 복사해 두고,
+// 앱을 지웠다 다시 설치하면 자동으로 불러오는 도구
+//
+// 저장 위치 1: Android/media/<앱>/DAYFLOW  (앱을 지워도 남아요, 권한 필요 없음)
+// 저장 위치 2: 문서/DAYFLOW                  (눈에 보이는 사본, 직접 고를 때 사용)
 object DataMirror {
 
     private const val FILE_NAME = "dayflow_backup.json"
+    private const val PREV_NAME = "dayflow_backup_prev.json"
     private const val DIR_NAME = "DAYFLOW"
+
+    // 문서 폴더 사본은 이 간격마다만 갱신해요
+    private const val DOCS_INTERVAL = 6L * 60L * 60L * 1000L
 
     // 백업에 넣지 않는 설정 파일
     private val EXCLUDED = setOf("crash", "dayflow_autobackup", "dayflow_lock")
@@ -73,9 +43,9 @@ object DataMirror {
         prefs(ctx).edit().putBoolean("decided", true).apply()
     }
 
-    // 자동 저장: 앱을 나갈 때마다 조용히 실행.
-    // 앱을 지워도 남는 전용 폴더에 저장하고, 그게 안 되는 폰에서만 문서 폴더에도 저장함
-    // (문서/DAYFLOW의 예전 백업 파일을 덮어쓰지 않도록 평소에는 건드리지 않음)
+    // ───────── 자동 저장 ─────────
+
+    // 앱을 나갈 때마다 조용히 실행
     fun saveAuto(ctx: Context): Boolean {
         val text: String
         try {
@@ -83,31 +53,52 @@ object DataMirror {
         } catch (_: Exception) {
             return false
         }
-        if (saveToMediaDir(ctx, text)) return true
-        return if (Build.VERSION.SDK_INT >= 29) {
-            saveWithMediaStore(ctx, text)
-        } else {
-            saveLegacyDocs(text)
+
+        // 데이터가 갑자기 크게 줄었다면 덮어쓰지 않아요 (복구 실패로 빈 데이터가 된 경우 보호)
+        if (looksLikeDataLoss(ctx, text)) return true
+
+        val okMedia = saveToMediaDir(ctx, text)
+
+        var okDocs = false
+        val now = System.currentTimeMillis()
+        val last = prefs(ctx).getLong("docs_saved_at", 0L)
+        if (!okMedia || now - last > DOCS_INTERVAL) {
+            okDocs = if (Build.VERSION.SDK_INT >= 29) {
+                saveWithMediaStore(ctx, text)
+            } else {
+                saveLegacyDocs(text)
+            }
+            if (okDocs) prefs(ctx).edit().putLong("docs_saved_at", now).apply()
         }
+        return okMedia || okDocs
     }
 
     fun saveIfReady(ctx: Context) {
         if (isReady(ctx)) saveAuto(ctx)
     }
 
-    @Suppress("DEPRECATION")
-    private fun docsDir(): File {
-        val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-        return File(docs, DIR_NAME)
+    // 직접 누르는 '백업 내보내기': 두 곳 모두에 바로 저장 (덮어쓰기 방지 없이)
+    fun save(ctx: Context): Boolean {
+        val text: String
+        try {
+            text = dump(ctx)
+        } catch (_: Exception) {
+            return false
+        }
+
+        val okMedia = saveToMediaDir(ctx, text)
+        val okDocs = if (Build.VERSION.SDK_INT >= 29) {
+            saveWithMediaStore(ctx, text)
+        } else {
+            saveLegacyDocs(text)
+        }
+        if (okDocs) {
+            prefs(ctx).edit().putLong("docs_saved_at", System.currentTimeMillis()).apply()
+        }
+        return okMedia || okDocs
     }
 
-    fun backupFolderExists(): Boolean {
-        return try {
-            docsDir().exists()
-        } catch (_: Exception) {
-            false
-        }
-    }
+    // ───────── 데이터 ↔ 글자(JSON) ─────────
 
     // 앱의 모든 설정 저장소를 글자(JSON)로 만듦
     fun dump(ctx: Context): String {
@@ -213,13 +204,30 @@ object DataMirror {
         }
     }
 
-    // 문서/DAYFLOW 폴더에 저장
-    // ───────── 앱을 지워도 남는 전용 폴더 (재설치 후 자동 복구용) ─────────
-    // 휴대폰 저장공간/Android/media/<앱 패키지>/DAYFLOW 폴더는 별도 권한 없이 쓸 수 있고,
-    // 앱을 삭제해도 남아 있어서 다시 설치하면 새 앱이 그대로 읽을 수 있음
+    // 백업에 들어 있는 항목 수 (데이터 양을 비교하는 용도)
+    private fun weight(text: String?): Int {
+        if (text == null) return 0
+        var count = 0
+        var i = text.indexOf("\"t\":")
+        while (i >= 0) {
+            count++
+            i = text.indexOf("\"t\":", i + 4)
+        }
+        return count
+    }
+
+    // 지금 저장하려는 데이터가 기존 백업보다 70% 넘게 줄었는지
+    private fun looksLikeDataLoss(ctx: Context, text: String): Boolean {
+        val old = readValid(mediaBackupFile(ctx)) ?: return false
+        val before = weight(old)
+        val after = weight(text)
+        return before >= 20 && after * 10 < before * 3
+    }
+
+    // ───────── 저장 위치 1: 앱을 지워도 남는 전용 폴더 ─────────
 
     @Suppress("DEPRECATION")
-    private fun mediaBackupFile(ctx: Context): File? {
+    private fun mediaFolder(ctx: Context): File? {
         return try {
             var base: File? = null
             for (d in ctx.externalMediaDirs) {
@@ -228,25 +236,45 @@ object DataMirror {
                     break
                 }
             }
-            if (base == null) null else File(File(base, DIR_NAME), FILE_NAME)
+            if (base == null) null else File(base, DIR_NAME)
         } catch (_: Exception) {
             null
         }
     }
 
+    private fun mediaBackupFile(ctx: Context): File? {
+        val dir = mediaFolder(ctx) ?: return null
+        return File(dir, FILE_NAME)
+    }
+
+    private fun mediaPrevFile(ctx: Context): File? {
+        val dir = mediaFolder(ctx) ?: return null
+        return File(dir, PREV_NAME)
+    }
+
     private fun saveToMediaDir(ctx: Context, text: String): Boolean {
         return try {
-            val f = mediaBackupFile(ctx)
-            if (f == null) {
+            val dir = mediaFolder(ctx)
+            if (dir == null) {
                 false
             } else {
-                val dir = f.parentFile
-                if (dir != null && !dir.exists()) dir.mkdirs()
+                if (!dir.exists()) dir.mkdirs()
+                val main = File(dir, FILE_NAME)
+
+                // 바뀌었다면 직전 사본을 따로 남겨 둠
+                val old = readValid(main)
+                if (old != null && old != text) {
+                    try {
+                        File(dir, PREV_NAME).writeText(old, Charsets.UTF_8)
+                    } catch (_: Exception) {
+                    }
+                }
+
                 // 임시 파일에 먼저 쓴 뒤 바꿔서, 저장 도중 꺼져도 기존 백업이 망가지지 않게 함
                 val tmp = File(dir, FILE_NAME + ".tmp")
                 tmp.writeText(text, Charsets.UTF_8)
-                if (!tmp.renameTo(f)) {
-                    f.writeText(text, Charsets.UTF_8)
+                if (!tmp.renameTo(main)) {
+                    main.writeText(text, Charsets.UTF_8)
                     tmp.delete()
                 }
                 true
@@ -256,9 +284,9 @@ object DataMirror {
         }
     }
 
-    private fun readFromMediaDir(ctx: Context): String? {
+    // 읽을 수 있고 형식이 맞는 백업만 돌려줌
+    private fun readValid(f: File?): String? {
         return try {
-            val f = mediaBackupFile(ctx)
             if (f != null && f.exists() && f.length() > 0L) {
                 val text = f.readText(Charsets.UTF_8)
                 if (text.contains("\"prefs\"")) text else null
@@ -270,6 +298,31 @@ object DataMirror {
         }
     }
 
+    // ───────── 저장 위치 2: 문서/DAYFLOW 폴더 ─────────
+
+    @Suppress("DEPRECATION")
+    private fun docsDir(): File {
+        val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        return File(docs, DIR_NAME)
+    }
+
+    fun backupFolderExists(): Boolean {
+        return try {
+            docsDir().exists()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // 전용 폴더나 문서 폴더 어디든 이전 백업이 남아 있는지
+    fun backupExists(ctx: Context): Boolean {
+        val a = mediaBackupFile(ctx)
+        if (a != null && a.exists() && a.length() > 0L) return true
+        val b = mediaPrevFile(ctx)
+        if (b != null && b.exists() && b.length() > 0L) return true
+        return backupFolderExists()
+    }
+
     private fun saveLegacyDocs(text: String): Boolean {
         return try {
             val dir = docsDir()
@@ -279,24 +332,6 @@ object DataMirror {
         } catch (_: Exception) {
             false
         }
-    }
-
-    // 전용 폴더(자동 복구용)와 문서/DAYFLOW 폴더(눈에 보이는 사본) 두 곳에 저장
-    fun save(ctx: Context): Boolean {
-        val text: String
-        try {
-            text = dump(ctx)
-        } catch (_: Exception) {
-            return false
-        }
-
-        val okMedia = saveToMediaDir(ctx, text)
-        val okDocs = if (Build.VERSION.SDK_INT >= 29) {
-            saveWithMediaStore(ctx, text)
-        } else {
-            saveLegacyDocs(text)
-        }
-        return okMedia || okDocs
     }
 
     private fun saveWithMediaStore(ctx: Context, text: String): Boolean {
@@ -348,11 +383,18 @@ object DataMirror {
         }
     }
 
-    // 자동으로 읽을 수 있는 가장 최근 백업을 찾음 (재설치 후 접근이 막혀 있으면 null)
+    // ───────── 불러오기 ─────────
+
+    // 자동으로 읽을 수 있는 가장 온전한 백업을 찾음 (접근이 막혀 있으면 null)
     fun readLatest(ctx: Context): String? {
-        // 1순위: 앱을 지워도 남는 전용 폴더 (권한·파일 선택 없이 자동 복구)
-        val fromMedia = readFromMediaDir(ctx)
-        if (fromMedia != null) return fromMedia
+        // 1순위: 앱을 지워도 남는 전용 폴더 (현재 사본과 직전 사본 중 더 온전한 쪽)
+        val a = readValid(mediaBackupFile(ctx))
+        val b = readValid(mediaPrevFile(ctx))
+        if (a != null && b != null) {
+            return if (weight(b) > weight(a) * 3) b else a
+        }
+        if (a != null) return a
+        if (b != null) return b
 
         if (Build.VERSION.SDK_INT >= 29) {
             val found = readLatestFromMediaStore(ctx)
@@ -361,9 +403,9 @@ object DataMirror {
 
         try {
             val f = File(docsDir(), FILE_NAME)
-            if (f.exists() && f.canRead() && f.length() > 0L) {
-                val text = f.readText(Charsets.UTF_8)
-                if (text.contains("\"prefs\"")) return text
+            if (f.canRead()) {
+                val text = readValid(f)
+                if (text != null) return text
             }
         } catch (_: Exception) {
         }
@@ -411,5 +453,50 @@ object DataMirror {
         } catch (_: Exception) {
             null
         }
+    }
+
+    // ───────── 상태 확인 (MY → 백업·홈 배너) ─────────
+
+    fun status(ctx: Context): String {
+        val fmt = SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA)
+        val sb = StringBuilder()
+
+        val main = mediaBackupFile(ctx)
+        if (main == null) {
+            sb.append("❌ 전용 폴더를 쓸 수 없는 폰이에요\n")
+        } else if (readValid(main) != null) {
+            val text = readValid(main)
+            sb.append("✅ 전용 폴더 백업: ")
+                .append(main.length() / 1024).append("KB · 항목 ")
+                .append(weight(text)).append("개 · ")
+                .append(fmt.format(Date(main.lastModified()))).append("\n")
+        } else {
+            sb.append("❌ 전용 폴더에 백업이 아직 없어요\n")
+        }
+
+        val prev = mediaPrevFile(ctx)
+        if (prev != null && readValid(prev) != null) {
+            sb.append("✅ 직전 사본도 있어요 (항목 ")
+                .append(weight(readValid(prev))).append("개)\n")
+        }
+
+        val docs = if (Build.VERSION.SDK_INT >= 29) readLatestFromMediaStore(ctx) else null
+        if (docs != null) {
+            sb.append("✅ 문서/DAYFLOW 사본: 항목 ").append(weight(docs)).append("개\n")
+        } else {
+            sb.append("· 문서/DAYFLOW 사본: 아직 없거나 읽을 수 없어요\n")
+        }
+
+        sb.append("\n")
+        sb.append(
+            if (isReady(ctx)) {
+                "자동 저장: 켜짐 (앱을 나갈 때마다 저장돼요)"
+            } else {
+                "자동 저장: 이전 데이터 복구 여부를 정하면 시작돼요"
+            }
+        )
+        if (main != null) sb.append("\n\n위치: ").append(main.absolutePath)
+
+        return sb.toString()
     }
 }
