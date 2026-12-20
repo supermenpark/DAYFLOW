@@ -592,7 +592,9 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     internal fun pickedRingtoneUri(data: Intent): Uri? {
         return data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-    }    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         keepNested = true
 
@@ -1051,9 +1053,7 @@ class MainActivity : Activity() {
         i.putExtra("d", d)
         keepNested = true
         startActivity(i)
-    }
-
-    // ───────── 재설치 후 데이터 복구 ─────────
+    }    // ───────── 재설치 후 데이터 복구 ─────────
 
     internal fun applyRestore(text: String): Boolean {
         val n = DataMirror.restore(this, text)
@@ -1064,7 +1064,9 @@ class MainActivity : Activity() {
         return true
     }
 
-    // 처음 실행할 때 이전 백업이 있으면 자동으로 복구, 못 읽으면 안내창을 띄움
+    // 처음 실행할 때 이전 백업이 있으면 자동으로 복구해요.
+    // 백업은 있는데 읽지 못했다면 새로 시작해 버리지 않고 먼저 물어봐요
+    // (그냥 시작하면 빈 데이터가 백업을 덮어쓸 수 있어요)
     internal fun autoRestoreIfNeeded() {
         if (DataMirror.isReady(this)) return
 
@@ -1074,7 +1076,7 @@ class MainActivity : Activity() {
             return
         }
 
-        if (DataMirror.backupFolderExists()) {
+        if (DataMirror.backupExists(this)) {
             needRestorePrompt = true
         } else {
             DataMirror.markReady(this)
@@ -1209,10 +1211,19 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    override fun onPause() {
+        super.onPause()
+        // 화면을 떠날 때도 저장해서, 바로 지워도 최신 데이터가 남게 해요
+        try {
+            DataMirror.saveIfReady(this)
+        } catch (_: Throwable) {
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         leftAt = System.currentTimeMillis()
-        // 앱을 나갈 때마다 데이터를 문서/DAYFLOW 폴더에 복사해 둠
+        // 앱을 나갈 때마다 데이터를 휴대폰에 복사해 둠
         try {
             DataMirror.saveIfReady(this)
         } catch (_: Throwable) {
@@ -1232,7 +1243,9 @@ class MainActivity : Activity() {
         } else {
             super.onBackPressed()
         }
-    }    // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
+    }
+
+    // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
     internal fun buildEmbeddedScreen(
         title: String,
         backLabel: String,
