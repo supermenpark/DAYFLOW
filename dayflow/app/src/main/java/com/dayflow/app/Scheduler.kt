@@ -53,6 +53,7 @@ object Scheduler {
         d: Int,
         events: List<String>
     ) {
+
         prefs(context).edit()
             .putString(
                 eventKey(y, m, d),
@@ -81,6 +82,7 @@ object Scheduler {
         d: Int,
         memo: String
     ) {
+
         prefs(context).edit()
             .putString(
                 memoKey(y, m, d),
@@ -101,7 +103,12 @@ object Scheduler {
         var result = 17
 
         val values = intArrayOf(
-            y, m, d, h, mi, offset
+            y,
+            m,
+            d,
+            h,
+            mi,
+            offset
         )
 
         for (value in values) {
@@ -160,7 +167,8 @@ object Scheduler {
             m !in 1..12 ||
             h !in 0..23 ||
             mi !in 0..59 ||
-            offset !in 0..2
+            offset !in 0..2 ||
+            d !in 1..31
         ) {
             return false
         }
@@ -171,6 +179,7 @@ object Scheduler {
         }
 
         try {
+
             calendar.set(
                 y,
                 m - 1,
@@ -180,11 +189,19 @@ object Scheduler {
                 0
             )
 
-            calendar.getTimeInMillis()
+            calendar.set(
+                Calendar.MILLISECOND,
+                0
+            )
+
+            // 잘못된 날짜인지 확인
+            calendar.timeInMillis
+
         } catch (_: Exception) {
             return false
         }
 
+        // 알림 날짜 계산
         calendar.add(
             Calendar.DAY_OF_MONTH,
             -offset
@@ -192,6 +209,7 @@ object Scheduler {
 
         val triggerAt = calendar.timeInMillis
 
+        // 이미 지난 시간은 예약하지 않음
         if (triggerAt <= System.currentTimeMillis()) {
             return false
         }
@@ -213,15 +231,21 @@ object Scheduler {
 
         return try {
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (
+                Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.S
+            ) {
 
                 if (manager.canScheduleExactAlarms()) {
+
                     manager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
                         triggerAt,
                         pending
                     )
+
                 } else {
+
                     manager.setAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
                         triggerAt,
@@ -229,7 +253,10 @@ object Scheduler {
                     )
                 }
 
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            } else if (
+                Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.M
+            ) {
 
                 manager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
@@ -249,16 +276,21 @@ object Scheduler {
             true
 
         } catch (_: SecurityException) {
+
             try {
+
                 manager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAt,
                     pending
                 )
+
                 true
+
             } catch (_: Exception) {
                 false
             }
+
         } catch (_: Exception) {
             false
         }
