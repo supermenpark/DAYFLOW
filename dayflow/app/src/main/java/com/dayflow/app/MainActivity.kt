@@ -2,345 +2,296 @@ package com.dayflow.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ContentValues
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
-import android.graphics.Canvas
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.ColorFilter
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
-import android.icu.util.ChineseCalendar
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
-import android.os.Environment
-import android.provider.MediaStore
-import android.speech.RecognizerIntent
-import android.text.InputFilter
+import android.provider.Settings
 import android.text.InputType
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import java.security.MessageDigest
 import java.util.Calendar
-import java.util.GregorianCalendar
-import java.util.Locale
 
-class MainActivity : Activity() {
+class DayActivity : Activity() {
 
-    companion object {
-        internal const val REQ_PICK_BANNER = 1001
-        internal const val REQ_VOICE = 1002
-        internal const val REQ_RINGTONE = 1003
-        internal const val REQ_NOTIFICATION = 1004
-        internal const val REQ_RESTORE = 1005
-    }
+    private var y = 0
+    private var m = 0
+    private var d = 0
 
-    internal var year = 0
-    internal var month = 0
-    internal lateinit var monthTitle: TextView
-    internal lateinit var todayBtn: TextView
-    internal lateinit var gridBox: LinearLayout
-    internal lateinit var pages: FrameLayout
-    internal lateinit var navBox: LinearLayout
-    internal var ready = false
-    internal var cur = 0
-    internal var ringDialog: AlertDialog? = null
+    private lateinit var eventBox: LinearLayout
+    private lateinit var titleInput: EditText
+    private lateinit var hourInput: EditText
+    private lateinit var minInput: EditText
+    private lateinit var memoInput: EditText
+    private lateinit var chkSame: CheckBox
+    private lateinit var chkDay1: CheckBox
+    private lateinit var chkDay2: CheckBox
+    private lateinit var musicInfo: TextView
+    private lateinit var repeatHint: TextView
 
-    // 날짜 선택 -> 메모/음악/MY -> 세부 메뉴 상태
-    internal var nestedDay: Triple<Int, Int, Int>? = null
-    internal var nestedSection: String? = null // null: 날짜, "memo": 메모, "music": 음악, "my": MY
-    internal var nestedSubAction: String? = null
+    // 홈과 같은 올리브 · 금빛 색
+    private val ink = "#3F4128"
+    private val sub = "#8A8470"
+    private val gold = "#C9A24A"
 
-    // 앱을 나갔다 돌아왔을 때 메뉴 상태를 정리하기 위한 값
-    internal var leftAt = 0L
-    internal var keepNested = false
-    internal var needRestorePrompt = false
+    // 반복: 0 안 함, 1 매일, 2 매주, 3 매월, 4 매년
+    private var repeatMode = 0
+    private val repeatNames = arrayOf("안 함", "매일", "매주", "매월", "매년")
+    private val repeatCounts = intArrayOf(1, 30, 26, 12, 5)
+    private val repeatChips = ArrayList<TextView>()
 
-    // 새 기능용 상태
-    internal var outerRoot: LinearLayout? = null
-    internal var reportBox: LinearLayout? = null
-    internal var lockDialog: AlertDialog? = null
-    internal var unlocked = false
-    internal var appliedTheme = -1
-
-    internal fun dp(v: Int): Int {
-        return (v * resources.displayMetrics.density).toInt()
-    }
-
-    internal fun heavyTypeface(bold: Boolean): Typeface {
-        return if (bold) {
-            if (Build.VERSION.SDK_INT >= 28) {
-                Typeface.create(Typeface.SANS_SERIF, 800, false)
-            } else {
-                Typeface.create("sans-serif-black", Typeface.BOLD)
-            }
-        } else {
-            if (Build.VERSION.SDK_INT >= 28) {
-                Typeface.create(Typeface.SANS_SERIF, 600, false)
-            } else {
-                Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            }
+    private fun repeatSummary(mode: Int): String {
+        return when (mode) {
+            1 -> "매일 · 30일간"
+            2 -> "매주 · 26주간"
+            3 -> "매월 · 12개월간"
+            4 -> "매년 · 5년간"
+            else -> ""
         }
     }
 
-    internal fun label(s: String, size: Float, bold: Boolean): TextView {
+    private fun dp(v: Int): Int {
+        return (v * resources.displayMetrics.density).toInt()
+    }
+
+    private fun label(
+        s: String,
+        size: Float,
+        bold: Boolean,
+        color: String
+    ): TextView {
         val t = TextView(this)
         t.text = s
         t.textSize = size
-        t.typeface = heavyTypeface(bold)
+        t.setTextColor(Color.parseColor(color))
+        if (bold) t.setTypeface(null, Typeface.BOLD)
         return t
     }
 
-    // 목업의 명조(세리프) 글씨체
-    internal fun serif(s: String, size: Float, bold: Boolean, color: String): TextView {
+    private fun serif(
+        s: String,
+        size: Float,
+        bold: Boolean,
+        color: String
+    ): TextView {
         val t = TextView(this)
         t.text = s
         t.textSize = size
-        t.typeface = Typeface.create(Typeface.SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        t.typeface = Typeface.create(
+            Typeface.SERIF,
+            if (bold) Typeface.BOLD else Typeface.NORMAL
+        )
         t.setTextColor(Color.parseColor(color))
         return t
     }
 
-    internal fun cellText(s: String, size: Float, color: String, bold: Boolean): TextView {
-        val t = label(s, size, bold)
-        t.gravity = Gravity.CENTER
-        t.setTextColor(Color.parseColor(color))
-        return t
-    }
-
-    internal fun wrap(): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-    }
-
-    internal fun round(color: String, r: Int): GradientDrawable {
+    private fun round(color: String, r: Int): GradientDrawable {
         val g = GradientDrawable()
         g.setColor(Color.parseColor(color))
         g.cornerRadius = dp(r).toFloat()
         return g
     }
 
-    internal fun softGradient(radiusDp: Int, top: String, bottom: String, edge: String? = null): GradientDrawable {
-        val g = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
-        )
-        g.cornerRadius = dp(radiusDp).toFloat()
-        if (edge != null) g.setStroke(dp(1), Color.parseColor(edge))
+    // 색 면 + 가는 테두리
+    private fun frame(fill: String, stroke: String, r: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(Color.parseColor(fill))
+        g.cornerRadius = dp(r).toFloat()
+        g.setStroke(dp(1), Color.parseColor(stroke))
         return g
     }
 
-    // 전체 배경: 위는 연한 금빛, 아래로 갈수록 짙은 올리브
-    internal fun pageBackground(): GradientDrawable {
-        return GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                Color.parseColor(pal().bg1),
-                Color.parseColor(pal().bg2),
-                Color.parseColor(pal().bg3)
-            )
-        )
-    }
-
-    internal fun applyTheme() {
-        appliedTheme = themeIndex()
-        outerRoot?.background = pageBackground()
-        if (::navBox.isInitialized) {
-            val p = pal()
-            navBox.background = softGradient(30, p.navTop, p.navBot, p.navEdge)
-        }
-        show(cur)
-    }
-
-    internal fun engraved(tint: Int, radiusDp: Int = 14): Drawable {
-        val top: String
-        val bottom: String
-        val edge: String
-        when (tint) {
-            0 -> { top = "#F1EBDD"; bottom = "#FBF8F0"; edge = "#D8CCB4" }
-            1 -> { top = "#EEE7D8"; bottom = "#FAF7EF"; edge = "#D7CBB3" }
-            2 -> { top = "#E8E3D5"; bottom = "#F8F5ED"; edge = "#D2C7AE" }
-            3 -> { top = "#E9E5D8"; bottom = "#F8F5ED"; edge = "#D5CBB6" }
-            else -> { top = "#E7E2D6"; bottom = "#F7F4EC"; edge = "#D4CBB8" }
-        }
+    // 금빛 그라데이션 테두리 + 크림색 면
+    private fun lux(radiusDp: Int, tone: Int = 0): Drawable {
         val r = dp(radiusDp).toFloat()
 
-        val highlight = GradientDrawable()
-        highlight.setColor(Color.WHITE)
-        highlight.cornerRadius = r
+        val outer = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#EBD38E"), Color.parseColor("#A98332"))
+        )
+        outer.cornerRadius = r
 
-        val body = GradientDrawable(
+        val top = if (tone == 0) "#FFFDF6" else "#FFFBEF"
+        val bottom = if (tone == 0) "#F3EAD3" else "#F1E7CC"
+
+        val inner = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.parseColor(top), Color.parseColor(bottom))
         )
-        body.cornerRadius = r
-        body.setStroke(dp(1), Color.parseColor(edge))
+        val inset = (1.5f * resources.displayMetrics.density).toInt()
+        inner.cornerRadius = if (r - inset > 0f) r - inset else 0f
 
-        val innerShadow = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.argb(32, 100, 91, 65), Color.TRANSPARENT)
-        )
-        innerShadow.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-
-        val layers = LayerDrawable(arrayOf<Drawable>(highlight, body, innerShadow))
-        layers.setLayerInset(0, 0, dp(1), 0, 0)
-        layers.setLayerInset(1, 0, 0, 0, dp(1))
-        layers.setLayerInset(2, dp(1), dp(1), dp(1), 0)
-        if (Build.VERSION.SDK_INT >= 23) {
-            layers.setLayerHeight(2, dp(7))
-            layers.setLayerGravity(2, Gravity.TOP)
-        }
+        val layers = LayerDrawable(arrayOf<Drawable>(outer, inner))
+        layers.setLayerInset(1, inset, inset, inset, inset)
         return layers
     }
 
-    // 금빛이 테두리를 따라 계속 움직이는 배경
-    internal fun goldBorder(
-        base: Drawable?,
-        radiusDp: Int,
-        strokeDp: Float,
-        periodMs: Long,
-        strong: Boolean = false
-    ): Drawable {
-        return GoldBorderDrawable(
-            base,
-            dp(radiusDp).toFloat(),
-            strokeDp * resources.displayMetrics.density,
-            periodMs,
-            strong
+    // 밝은 샴페인색 동그라미 + 아이콘, 금빛 테두리가 한 바퀴씩 돌아요
+    private fun badge(icon: String, sizeDp: Int, period: Long): TextView {
+        val body = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#FFFBEA"), Color.parseColor("#F1E3BC"))
         )
+        body.shape = GradientDrawable.OVAL
+
+        val v = TextView(this)
+        v.text = icon
+        v.textSize = sizeDp * 0.42f
+        v.gravity = Gravity.CENTER
+        v.includeFontPadding = false
+        v.setPadding(dp(2), dp(2), dp(2), dp(2))
+        v.setTextColor(Color.parseColor("#5A5430"))
+        v.background = GoldBorderDrawable(
+            body,
+            dp(sizeDp / 2).toFloat(),
+            1.8f * resources.displayMetrics.density,
+            period,
+            false
+        )
+        return v
     }
 
-    // 작은 버튼(뒤로가기·닫기 등): 홈과 같은 금빛 테두리 스타일
-    internal fun styleButton(v: TextView, tint: Int, radiusDp: Int = 14) {
-        v.background = luxBackground(radiusDp, tint)
-        v.setTextColor(Color.parseColor("#4A4D2E"))
-        v.setShadowLayer(1f, 0f, 1f, Color.WHITE)
-        v.setAllCaps(false)
-        v.stateListAnimator = null
-        v.elevation = dp(2).toFloat()
+    private var badgeCount = 0
+
+    // 방금 추가한 일정 위치 (목록에서 금빛으로 강조)
+    private var highlightIdx = -1
+
+    // 카드 제목 줄: 움직이는 금빛 뱃지 + 제목
+    private fun cardTitle(icon: String, text: String): LinearLayout {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, 0, 0, dp(8))
+
+        badgeCount++
+        val period = 2800L + (badgeCount % 4) * 450L
+        val lp = LinearLayout.LayoutParams(dp(36), dp(36))
+        lp.rightMargin = dp(10)
+        row.addView(badge(icon, 36, period), lp)
+
+        row.addView(serif(text, 17f, true, ink))
+        return row
     }
 
-    internal fun lunarText(y: Int, m: Int, d: Int): String {
-        if (Build.VERSION.SDK_INT < 24) return "음력 정보 없음"
-        return try {
-            val greg = GregorianCalendar(y, m - 1, d)
-            val cc = ChineseCalendar()
-            cc.timeInMillis = greg.timeInMillis
-            val lMonth = cc.get(ChineseCalendar.MONTH) + 1
-            val lDay = cc.get(ChineseCalendar.DAY_OF_MONTH)
-            val isLeap = cc.get(ChineseCalendar.IS_LEAP_MONTH) == 1
-            val prefix = if (isLeap) "윤" else ""
-            "음력 ${prefix}${lMonth}월 ${lDay}일"
-        } catch (_: Exception) {
-            "음력 정보 없음"
-        }
+    private fun card(): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        c.background = lux(18, 0)
+        c.elevation = dp(3).toFloat()
+        c.setPadding(dp(16), dp(14), dp(16), dp(14))
+        return c
     }
 
-    internal fun resetToday() {
-        val n = Calendar.getInstance()
-        year = n.get(Calendar.YEAR)
-        month = n.get(Calendar.MONTH) + 1
+    private fun addCard(root: LinearLayout, c: View) {
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.setMargins(dp(14), 0, dp(14), dp(12))
+        root.addView(c, lp)
     }
 
-    internal fun goToday() {
-        resetToday()
-        drawMonth()
-    }
+    // kind 0: 올리브 금빛 버튼, 1: 크림색 버튼, 2: 연한 버튼
+    private fun button(text: String, kind: Int = 0): TextView {
+        val b = TextView(this)
+        b.text = text
+        b.textSize = 15f
+        b.setTypeface(null, Typeface.BOLD)
+        b.gravity = Gravity.CENTER
+        b.setPadding(0, dp(13), 0, dp(13))
+        b.elevation = dp(2).toFloat()
 
-    internal fun daysInMonthOf(y: Int, m: Int): Int {
-        val c = Calendar.getInstance()
-        c.set(y, m - 1, 1, 12, 0, 0)
-        return c.getActualMaximum(Calendar.DAY_OF_MONTH)
-    }
-
-    // ───────── 일정 도우미 ─────────
-
-    internal fun isDone(raw: String): Boolean {
-        return raw.startsWith("[완료] ") || raw.endsWith("|done")
-    }
-
-    internal fun undone(raw: String): String {
-        return raw.removePrefix("[완료] ").removeSuffix("|done")
-    }
-
-    // "시|분|제목|알림코드" 형태(일정 화면에서 만든 일정)인지 확인
-    internal fun isTimed(raw: String): Boolean {
-        val p = raw.split("|")
-        return p.size >= 3 &&
-            p[0].trim().toIntOrNull() != null &&
-            p[1].trim().toIntOrNull() != null
-    }
-
-    internal fun markDone(raw: String): String {
-        val base = undone(raw)
-        return if (isTimed(base)) {
-            if (base.split("|").size >= 4) "$base|done" else "$base||done"
-        } else {
-            "[완료] $base"
-        }
-    }
-
-    // 09:30  제목 형태로 보기 좋게 바꿈
-    internal fun eventText(raw: String): String {
-        val core = undone(raw)
-        if (isTimed(core)) {
-            val p = core.split("|")
-            return String.format(
-                Locale.getDefault(),
-                "%02d:%02d  %s",
-                p[0].trim().toInt(),
-                p[1].trim().toInt(),
-                p[2]
+        if (kind == 0) {
+            val g = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#8E905A"), Color.parseColor("#565832"))
             )
+            g.cornerRadius = dp(14).toFloat()
+            g.setStroke((1.5f * resources.displayMetrics.density).toInt(), Color.parseColor(gold))
+            b.background = g
+            b.setTextColor(Color.parseColor("#FFF1C2"))
+        } else if (kind == 1) {
+            b.background = lux(14, 0)
+            b.setTextColor(Color.parseColor(ink))
+        } else {
+            b.background = frame("#F6F0DC", "#DCC98F", 14)
+            b.setTextColor(Color.parseColor(sub))
         }
-        return core
+        return b
     }
 
-    internal fun cancelAlarmsOf(y: Int, m: Int, d: Int, raw: String) {
-        val core = undone(raw)
-        if (!isTimed(core)) return
-        val p = core.split("|")
-        val h = p[0].trim().toInt()
-        val mi = p[1].trim().toInt()
-        if (p.size > 3) {
-            for (cd in p[3].split(",")) {
-                val off = cd.toIntOrNull() ?: continue
-                try {
-                    Scheduler.cancel(this, y, m, d, h, mi, off)
-                } catch (_: Exception) {
-                }
+    // 입력칸: 크림색 둥근 칸 + 금빛 가는 테두리
+    private fun styleInput(e: EditText, hint: String) {
+        e.hint = hint
+        e.textSize = 15f
+        e.setTextColor(Color.parseColor(ink))
+        e.setHintTextColor(Color.parseColor("#A7A092"))
+        e.background = frame("#FFFBEF", "#DCC98F", 10)
+        e.setPadding(dp(10), dp(9), dp(10), dp(9))
+    }
+
+    private fun styleCheck(c: CheckBox, text: String) {
+        c.text = text
+        c.setTextColor(Color.parseColor(ink))
+        c.buttonTintList = ColorStateList.valueOf(Color.parseColor("#6E7048"))
+    }
+
+    private fun alertName(code: String): String {
+        return when (code) {
+            "0" -> "당일"
+            "1" -> "하루 전"
+            "2" -> "이틀 전"
+            else -> ""
+        }
+    }
+
+    // 반복 선택 칩 색을 현재 선택에 맞게 다시 칠함
+    private fun refreshRepeatChips() {
+        for (i in repeatChips.indices) {
+            val chip = repeatChips[i]
+            if (i == repeatMode) {
+                val g = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.parseColor("#8E905A"), Color.parseColor("#565832"))
+                )
+                g.cornerRadius = dp(10).toFloat()
+                g.setStroke(dp(1), Color.parseColor(gold))
+                chip.background = g
+                chip.setTextColor(Color.parseColor("#FFF1C2"))
+            } else {
+                chip.background = frame("#FBF5E2", "#DCC98F", 10)
+                chip.setTextColor(Color.parseColor(ink))
+            }
+        }
+        if (::repeatHint.isInitialized) {
+            repeatHint.text = if (repeatMode == 0) {
+                "한 번만 등록돼요"
+            } else {
+                "🔁 " + repeatSummary(repeatMode) + " 등록돼요"
             }
         }
     }
 
-    internal fun shiftDay(y: Int, m: Int, d: Int, delta: Int): Triple<Int, Int, Int> {
+    // 반복할 때 i번째 날짜 (처음 날짜에서 매번 다시 계산해서, 31일 같은 날짜도 정확해요)
+    private fun occurrence(i: Int): Triple<Int, Int, Int> {
         val c = Calendar.getInstance()
         c.set(y, m - 1, d, 12, 0, 0)
-        c.add(Calendar.DAY_OF_MONTH, delta)
+        when (repeatMode) {
+            1 -> c.add(Calendar.DAY_OF_MONTH, i)
+            2 -> c.add(Calendar.DAY_OF_MONTH, 7 * i)
+            3 -> c.add(Calendar.MONTH, i)
+            4 -> c.add(Calendar.YEAR, i)
+        }
         return Triple(
             c.get(Calendar.YEAR),
             c.get(Calendar.MONTH) + 1,
@@ -348,1394 +299,989 @@ class MainActivity : Activity() {
         )
     }
 
-    internal fun weekdayKo(y: Int, m: Int, d: Int): String {
+    // 알림 시각이 아직 오지 않았을 때만 예약해요 (지난 시각은 예약하지 않아요)
+    private fun scheduleIfFuture(
+        yy: Int,
+        mm: Int,
+        dd: Int,
+        h: Int,
+        mi: Int,
+        code: Int,
+        title: String
+    ) {
+        val t = Calendar.getInstance()
+        t.set(yy, mm - 1, dd, h, mi, 0)
+        t.add(Calendar.DAY_OF_MONTH, -code)
+        if (t.timeInMillis > System.currentTimeMillis()) {
+            try {
+                Scheduler.schedule(this, yy, mm, dd, h, mi, code, title)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // 알림 권한이 꺼져 있으면 알려주고 설정 화면으로 연결
+    private fun checkNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") ==
+            PackageManager.PERMISSION_GRANTED
+        ) return
+
+        AlertDialog.Builder(this)
+            .setTitle("🔔 알림이 꺼져 있어요")
+            .setMessage(
+                "알림을 허용해야 일정 시간에 알려드릴 수 있어요.\n" +
+                    "설정에서 DAYFLOW 알림을 켜 주세요."
+            )
+            .setPositiveButton("설정 열기") { _, _ ->
+                val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                i.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                try {
+                    startActivity(i)
+                } catch (_: Exception) {
+                }
+            }
+            .setNegativeButton("나중에", null)
+            .show()
+    }
+
+    // 일정 등록 직후 가운데 뜨는 금빛 확인 팝업
+    private fun showSaved(
+        h: Int,
+        mi: Int,
+        title: String,
+        codes: List<String>,
+        mode: Int
+    ) {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER_HORIZONTAL
+        box.background = lux(22, 0)
+        box.setPadding(dp(20), dp(22), dp(20), dp(18))
+
+        box.addView(badge("⏰", 64, 2600L), LinearLayout.LayoutParams(dp(64), dp(64)))
+
+        val head = serif("일정이 등록됐어요", 19f, true, ink)
+        head.setPadding(0, dp(12), 0, dp(4))
+        head.gravity = Gravity.CENTER
+        box.addView(head)
+
+        val line = serif(
+            String.format("%02d:%02d  %s", h, mi, title),
+            22f,
+            true,
+            "#8A6A1E"
+        )
+        line.gravity = Gravity.CENTER
+        box.addView(line)
+
+        if (mode > 0) {
+            val rep = label("🔁 " + repeatSummary(mode), 13.5f, true, "#6F6A52")
+            rep.gravity = Gravity.CENTER
+            rep.setPadding(0, dp(6), 0, 0)
+            box.addView(rep)
+        }
+
+        val info = LinearLayout(this)
+        info.orientation = LinearLayout.VERTICAL
+        info.background = frame("#FFFBEF", "#DCC98F", 12)
+        info.setPadding(dp(14), dp(10), dp(14), dp(10))
+
+        if (codes.isEmpty()) {
+            info.addView(label("알림 없이 일정만 저장했어요.", 13.5f, false, sub))
+        } else {
+            for (code in codes) {
+                val off = code.toIntOrNull() ?: continue
+                val c = Calendar.getInstance()
+                c.set(y, m - 1, d, 12, 0, 0)
+                c.add(Calendar.DAY_OF_MONTH, -off)
+                val text = "🔔 " + (c.get(Calendar.MONTH) + 1) + "월 " +
+                    c.get(Calendar.DAY_OF_MONTH) + "일 " +
+                    String.format("%02d:%02d", h, mi) +
+                    "  (" + alertName(code) + ")"
+                val tv = label(text, 14f, true, ink)
+                tv.setPadding(0, dp(3), 0, dp(3))
+                info.addView(tv)
+            }
+        }
+
+        val ilp = LinearLayout.LayoutParams(-1, -2)
+        ilp.topMargin = dp(14)
+        box.addView(info, ilp)
+
+        val ok = button("확인", 0)
+        val olp = LinearLayout.LayoutParams(-1, -2)
+        olp.topMargin = dp(14)
+        box.addView(ok, olp)
+
+        val dlg = AlertDialog.Builder(this).setView(box).create()
+        dlg.window?.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        )
+        ok.setOnClickListener {
+            dlg.dismiss()
+            if (codes.isNotEmpty()) checkNotificationPermission()
+        }
+        dlg.show()
+    }
+
+    // 날짜별 음악 저장 위치
+    private fun musicPrefs() =
+        getSharedPreferences("dayflow_memo_music", Context.MODE_PRIVATE)
+
+    private fun musicKey(): String {
+        return "${y}_${m}_${d}"
+    }    // 저장된 음악 제목과 주소 불러오기
+    private fun loadMemoMusic(): Pair<String, String>? {
+        val raw = musicPrefs().getString(musicKey(), null) ?: return null
+        val parts = raw.split("\n", limit = 2)
+        if (parts.size < 2) return null
+        if (parts[1].isBlank()) return null
+        return Pair(parts[0], parts[1])
+    }
+
+    // 선택한 음악을 해당 날짜에 저장
+    private fun saveMemoMusic(title: String, uri: String) {
+        musicPrefs().edit()
+            .putString(musicKey(), title + "\n" + uri)
+            .apply()
+        showMemoMusic()
+    }
+
+    // 메모 음악 표시 갱신
+    private fun showMemoMusic() {
+        val selected = loadMemoMusic()
+        if (selected == null) {
+            musicInfo.text = "아직 연결된 음악이 없어요."
+        } else {
+            musicInfo.text = "🎵 ${selected.first}"
+        }
+    }
+
+    // 기존 플레이리스트에서 휴대폰 음악 선택
+    private fun selectMemoMusic() {
+        val raw = getSharedPreferences(
+            "dayflow_music",
+            Context.MODE_PRIVATE
+        ).getString("list", "") ?: ""
+
+        val titles = ArrayList<String>()
+        val uris = ArrayList<String>()
+
+        for (line in raw.split("\n")) {
+            if (line.isBlank()) continue
+
+            val p = line.split("|")
+            if (p.size < 2) continue
+
+            val title = p[0].trim()
+            val uri = p[1].trim()
+
+            // 휴대폰에 저장된 음악만 선택
+            if (uri.startsWith("content://")) {
+                titles.add(title)
+                uris.add(uri.replace("%7C", "|"))
+            }
+        }
+
+        if (titles.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("내 음악")
+                .setMessage(
+                    "저장된 휴대폰 음악이 없어요.\n\n" +
+                    "음악 메뉴에서 '폰 음악 파일 담기'를 눌러 " +
+                    "먼저 음악을 추가해 주세요."
+                )
+                .setPositiveButton("확인", null)
+                .show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("메모에 연결할 음악 선택")
+            .setItems(titles.toTypedArray()) { _, which ->
+                saveMemoMusic(titles[which], uris[which])
+                Toast.makeText(
+                    this,
+                    "메모에 음악이 연결됐어요.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    // 날짜별 음악 카드
+    private fun buildMusicCard(root: LinearLayout) {
+        val mc = card()
+
+        mc.addView(cardTitle("🎵", "메모 음악"))
+
+        musicInfo = label(
+            "아직 연결된 음악이 없어요.",
+            14f,
+            false,
+            sub
+        )
+        musicInfo.setPadding(0, dp(2), 0, dp(12))
+        mc.addView(musicInfo)
+
+        val pick = button("내 음악 목록에서 선택", 0)
+        pick.setOnClickListener {
+            selectMemoMusic()
+        }
+        mc.addView(pick)
+
+        val play = button("▶  연결된 음악 재생", 0)
+        val plp = LinearLayout.LayoutParams(-1, -2)
+        plp.setMargins(0, dp(8), 0, 0)
+        mc.addView(play, plp)
+
+        play.setOnClickListener {
+            val selected = loadMemoMusic()
+            if (selected == null) {
+                Toast.makeText(
+                    this,
+                    "먼저 음악을 연결해 주세요.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                val ok = LocalMusic.play(this, selected.second)
+                if (!ok) {
+                    Toast.makeText(
+                        this,
+                        "음악을 재생할 앱이 없어요.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
+        val unlink = button("음악 연결 해제", 2)
+        val ulp = LinearLayout.LayoutParams(-1, -2)
+        ulp.setMargins(0, dp(8), 0, 0)
+        mc.addView(unlink, ulp)
+
+        unlink.setOnClickListener {
+            musicPrefs().edit().remove(musicKey()).apply()
+            showMemoMusic()
+            Toast.makeText(
+                this,
+                "음악 연결을 해제했어요.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        showMemoMusic()
+        addCard(root, mc)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        y = intent.getIntExtra("y", 2026)
+        m = intent.getIntExtra("m", 1)
+        d = intent.getIntExtra("d", 1)
+
+        // 맨 위 상태 표시줄도 머리 색과 이어지게
+        window.statusBarColor = Color.parseColor("#6E7048")
+
+        val scroll = ScrollView(this)
+        scroll.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#EFE6BE"),
+                Color.parseColor("#CFCB92"),
+                Color.parseColor("#9A9C60")
+            )
+        )
+
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        scroll.addView(root)
+
         val c = Calendar.getInstance()
         c.set(y, m - 1, d, 12, 0, 0)
+
         val names = arrayOf("일", "월", "화", "수", "목", "금", "토")
-        return names[c.get(Calendar.DAY_OF_WEEK) - 1]
-    }
+        val dow = names[c.get(Calendar.DAY_OF_WEEK) - 1]
+        val l = CalData.lunarOf(y, m, d)
 
-    // 일정 하나를 다른 날짜로 옮김 (알림도 새 날짜로 다시 예약, 미완료로 되돌림)
-    internal fun moveEvent(y: Int, m: Int, d: Int, index: Int, delta: Int): Boolean {
-        val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
-        if (index !in list.indices) return false
+        // ── 머리: 올리브 그라데이션 + 금빛이 도는 날짜 틀 ──
+        val header = LinearLayout(this)
+        header.orientation = LinearLayout.VERTICAL
+        val hr = dp(28).toFloat()
+        val hbg = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#8E905A"),
+                Color.parseColor("#55582F")
+            )
+        )
+        hbg.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, hr, hr, hr, hr)
+        header.background = hbg
+        header.setPadding(dp(18), dp(36), dp(18), dp(40))
 
-        val item = list.removeAt(index)
-        val base = undone(item)
-        val t = shiftDay(y, m, d, delta)
-        val target = Scheduler.loadEvents(this, t.first, t.second, t.third).toMutableList()
+        val back = label("‹ 달력으로", 14f, true, ink)
+        back.background = lux(12, 0)
+        back.setPadding(dp(14), dp(7), dp(14), dp(7))
+        back.elevation = dp(2).toFloat()
+        back.setOnClickListener { finish() }
+        val blp = LinearLayout.LayoutParams(-2, -2)
+        blp.bottomMargin = dp(14)
+        header.addView(back, blp)
 
-        if (isTimed(base)) {
-            val p = base.split("|")
-            val h = p[0].trim().toInt()
-            val mi = p[1].trim().toInt()
-            if (p.size > 3) {
-                for (cd in p[3].split(",")) {
-                    val off = cd.toIntOrNull() ?: continue
-                    try {
-                        Scheduler.cancel(this, y, m, d, h, mi, off)
-                        Scheduler.schedule(this, t.first, t.second, t.third, h, mi, off, p[2])
-                    } catch (_: Exception) {
-                    }
-                }
+        val sb = StringBuilder(y.toString() + "년  ·  음력 ")
+        if (l[2] == 1) sb.append("윤")
+        sb.append(l[0]).append("월 ").append(l[1]).append("일")
+
+        val h = CalData.holidayOf(y, m, d)
+        if (h != null) sb.append("  ·  ").append(h)
+
+        val t = CalData.termOf(m, d)
+        if (t != null) sb.append("  ·  ").append(t)
+
+        val plate = LinearLayout(this)
+        plate.orientation = LinearLayout.VERTICAL
+        plate.setPadding(dp(20), dp(10), dp(20), dp(12))
+        plate.background = GoldBorderDrawable(
+            round("#B3202414", 20),
+            dp(20).toFloat(),
+            3f * resources.displayMetrics.density,
+            3600L,
+            true
+        )
+        plate.addView(
+            serif(
+                m.toString() + "월 " + d + "일 " + dow + "요일",
+                26f,
+                true,
+                "#FFE9A6"
+            )
+        )
+        plate.addView(label(sb.toString(), 13f, false, "#F6EFD0"))
+        header.addView(plate, LinearLayout.LayoutParams(-2, -2))
+
+        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        val spacer = View(this)
+        root.addView(spacer, LinearLayout.LayoutParams(-1, dp(-20)))
+
+        // ── 운세 · 날씨 카드 ──
+        val fc = card()
+        val fr = LinearLayout(this)
+        fr.orientation = LinearLayout.HORIZONTAL
+        fr.gravity = Gravity.CENTER_VERTICAL
+
+        val fl = LinearLayout(this)
+        fl.orientation = LinearLayout.VERTICAL
+        fl.addView(label("재미로 보는 오늘의 운세", 13f, false, sub))
+        fl.addView(
+            label(Fortune.message(y, m, d), 14f, false, ink)
+        )
+
+        fr.addView(fl, LinearLayout.LayoutParams(0, -2, 1f))
+        fr.addView(
+            serif(
+                Fortune.score(y, m, d, 0).toString() + "점",
+                28f,
+                true,
+                "#9A7424"
+            )
+        )
+        fc.addView(fr)
+
+        val dt = label(
+            "금전 " + Fortune.score(y, m, d, 1) +
+                "   사업 " + Fortune.score(y, m, d, 2) +
+                "   애정 " + Fortune.score(y, m, d, 3) +
+                "   건강 " + Fortune.score(y, m, d, 4) +
+                "\n행운의 숫자 " + Fortune.lucky(y, m, d),
+            13f,
+            false,
+            "#6F6A52"
+        )
+        dt.setPadding(0, dp(8), 0, 0)
+        fc.addView(dt)
+
+        val wl = label(
+            "☀ " + Weather.detail(this, y, m, d),
+            14f,
+            false,
+            "#5F6B34"
+        )
+        wl.setPadding(0, dp(8), 0, 0)
+        fc.addView(wl)
+        addCard(root, fc)
+
+        // ── 일정 카드 ──
+        val ec = card()
+        ec.addView(cardTitle("🗓", "일정"))
+
+        eventBox = LinearLayout(this)
+        eventBox.orientation = LinearLayout.VERTICAL
+        ec.addView(eventBox)
+
+        val timeRow = LinearLayout(this)
+        timeRow.orientation = LinearLayout.HORIZONTAL
+        timeRow.gravity = Gravity.CENTER_VERTICAL
+        timeRow.setPadding(0, dp(8), 0, 0)
+
+        hourInput = EditText(this)
+        styleInput(hourInput, "시")
+        hourInput.gravity = Gravity.CENTER
+        hourInput.inputType = InputType.TYPE_CLASS_NUMBER
+        timeRow.addView(hourInput, LinearLayout.LayoutParams(dp(60), -2))
+
+        timeRow.addView(label("  :  ", 16f, true, ink))
+
+        minInput = EditText(this)
+        styleInput(minInput, "분")
+        minInput.gravity = Gravity.CENTER
+        minInput.inputType = InputType.TYPE_CLASS_NUMBER
+        timeRow.addView(minInput, LinearLayout.LayoutParams(dp(60), -2))
+
+        titleInput = EditText(this)
+        styleInput(titleInput, "일정 제목")
+        titleInput.setSingleLine(true)
+        val tlp = LinearLayout.LayoutParams(0, -2, 1f)
+        tlp.leftMargin = dp(10)
+        timeRow.addView(titleInput, tlp)
+        ec.addView(timeRow)
+
+        val chkRow = LinearLayout(this)
+        chkRow.orientation = LinearLayout.HORIZONTAL
+        chkRow.setPadding(0, dp(6), 0, dp(2))
+
+        chkSame = CheckBox(this)
+        styleCheck(chkSame, "당일")
+        chkSame.isChecked = true
+        chkRow.addView(chkSame)
+
+        chkDay1 = CheckBox(this)
+        styleCheck(chkDay1, "하루 전")
+        chkRow.addView(chkDay1)
+
+        chkDay2 = CheckBox(this)
+        styleCheck(chkDay2, "이틀 전")
+        chkRow.addView(chkDay2)
+
+        ec.addView(chkRow)
+
+        // ── 반복 선택 ──
+        val repTitle = label("🔁 반복", 12.5f, true, ink)
+        repTitle.setPadding(dp(2), dp(4), 0, dp(6))
+        ec.addView(repTitle)
+
+        val repRow = LinearLayout(this)
+        repRow.orientation = LinearLayout.HORIZONTAL
+
+        repeatChips.clear()
+        for (i in repeatNames.indices) {
+            val chip = TextView(this)
+            chip.text = repeatNames[i]
+            chip.textSize = 12.5f
+            chip.setTypeface(null, Typeface.BOLD)
+            chip.gravity = Gravity.CENTER
+            chip.setPadding(0, dp(9), 0, dp(9))
+            chip.setOnClickListener {
+                repeatMode = i
+                refreshRepeatChips()
+            }
+            repeatChips.add(chip)
+
+            val clp = LinearLayout.LayoutParams(0, -2, 1f)
+            clp.setMargins(dp(2), 0, dp(2), 0)
+            repRow.addView(chip, clp)
+        }
+        ec.addView(repRow)
+
+        repeatHint = label("한 번만 등록돼요", 11.5f, false, sub)
+        repeatHint.setPadding(dp(4), dp(6), 0, dp(10))
+        ec.addView(repeatHint)
+        refreshRepeatChips()
+
+        val addEv = button("일정 추가 + 알림 예약", 0)
+        addEv.setOnClickListener { addEvent() }
+        ec.addView(addEv)
+
+        addCard(root, ec)
+
+        // ── 메모 카드 ──
+        val mc = card()
+        mc.addView(cardTitle("📝", "메모"))
+
+        memoInput = EditText(this)
+        styleInput(memoInput, "이 날의 메모")
+        memoInput.minLines = 4
+        memoInput.gravity = Gravity.TOP
+        memoInput.background = frame("#FFF8DC", "#DCC98F", 12)
+        memoInput.setPadding(
+            dp(12), dp(12), dp(12), dp(12)
+        )
+        memoInput.setText(Scheduler.getMemo(this, y, m, d))
+
+        val mlp = LinearLayout.LayoutParams(-1, -2)
+        mlp.setMargins(0, dp(2), 0, dp(10))
+        mc.addView(memoInput, mlp)
+
+        val save = button("메모 저장", 0)
+        save.setOnClickListener {
+            Scheduler.setMemo(
+                this,
+                y,
+                m,
+                d,
+                memoInput.text.toString().trim()
+            )
+            Toast.makeText(
+                this,
+                "메모 저장됨",
+                Toast.LENGTH_SHORT
+            ).show()
+            // 저장하면 이전 화면(메모 목록)으로 돌아감
+            finish()
+        }
+        mc.addView(save)
+        addCard(root, mc)
+
+        // 날짜별 음악 연결 카드
+        buildMusicCard(root)
+
+        val pad = View(this)
+        root.addView(pad, LinearLayout.LayoutParams(-1, dp(20)))
+
+        setContentView(scroll)
+        showEvents()
+    }    // ───────── 일정 추가 (반복 포함) ─────────
+
+    private fun addEvent() {
+        val h = hourInput.text.toString().trim().toIntOrNull()
+        val mi = minInput.text.toString().trim().toIntOrNull()
+
+        val title = titleInput.text.toString()
+            .trim()
+            .replace("|", " ")
+            .replace("\n", " ")
+
+        if (
+            h == null || mi == null ||
+            h < 0 || h > 23 ||
+            mi < 0 || mi > 59
+        ) {
+            Toast.makeText(
+                this,
+                "시(0-23)와 분(0-59)을 입력하세요",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        if (title.isEmpty()) {
+            Toast.makeText(
+                this,
+                "일정 제목을 입력하세요",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val codes = ArrayList<String>()
+        if (chkSame.isChecked) codes.add("0")
+        if (chkDay1.isChecked) codes.add("1")
+        if (chkDay2.isChecked) codes.add("2")
+
+        val raw = h.toString() + "|" + mi + "|" + title + "|" + codes.joinToString(",")
+        val count = repeatCounts[repeatMode]
+
+        for (i in 0 until count) {
+            val o = occurrence(i)
+            val list = Scheduler.loadEvents(this, o.first, o.second, o.third).toMutableList()
+            list.add(raw)
+            Scheduler.saveEvents(this, o.first, o.second, o.third, list)
+
+            for (code in codes) {
+                scheduleIfFuture(o.first, o.second, o.third, h, mi, code.toInt(), title)
             }
         }
-        target.add(base)
 
-        Scheduler.saveEvents(this, y, m, d, list)
-        Scheduler.saveEvents(this, t.first, t.second, t.third, target)
-        return true
+        // 방금 추가한 일정을 목록에서 강조
+        val today = Scheduler.loadEvents(this, y, m, d)
+        highlightIdx = today.size - 1
+
+        val usedMode = repeatMode
+
+        hourInput.setText("")
+        minInput.setText("")
+        titleInput.setText("")
+        repeatMode = 0
+        refreshRepeatChips()
+
+        showEvents()
+        showSaved(h, mi, title, codes, usedMode)
     }
 
-    // 어제 못 끝낸 일정을 오늘로 가져옴
-    internal fun carryOverYesterday() {
-        val now = Calendar.getInstance()
-        val y = now.get(Calendar.YEAR)
-        val m = now.get(Calendar.MONTH) + 1
-        val d = now.get(Calendar.DAY_OF_MONTH)
-        val yd = shiftDay(y, m, d, -1)
+    // ───────── 일정 목록 ─────────
 
-        val yesterdayList = Scheduler.loadEvents(this, yd.first, yd.second, yd.third)
-        val todayList = Scheduler.loadEvents(this, y, m, d).toMutableList()
-        val keep = mutableListOf<String>()
-        var moved = 0
+    private fun showEvents() {
+        eventBox.removeAllViews()
 
-        for (e in yesterdayList) {
-            if (isDone(e)) {
-                keep.add(e)
+        val events = Scheduler.loadEvents(this, y, m, d)
+
+        if (events.isEmpty()) {
+            val none = label(
+                "등록된 일정이 없어요",
+                14f,
+                false,
+                "#A7A092"
+            )
+            none.setPadding(0, dp(6), 0, dp(6))
+            eventBox.addView(none)
+        }
+
+        var shownCount = 0
+
+        for (i in events.indices) {
+            val parts = events[i].split("|")
+            if (parts.size < 3) continue
+            shownCount++
+
+            val hh = parts[0].toIntOrNull() ?: 0
+            val mm = parts[1].toIntOrNull() ?: 0
+            val codes = if (parts.size > 3) parts[3] else ""
+            val isDoneEvent = events[i].endsWith("|done")
+
+            val an = ArrayList<String>()
+            for (cd in codes.split(",")) {
+                val nm = alertName(cd)
+                if (nm.isNotEmpty()) an.add(nm)
+            }
+
+            val isNew = i == highlightIdx
+
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(10), dp(10), dp(12), dp(10))
+            row.elevation = dp(2).toFloat()
+
+            if (isNew) {
+                // 방금 추가한 일정은 금빛 테두리가 돌아요
+                row.background = GoldBorderDrawable(
+                    round("#FFFBEF", 14),
+                    dp(14).toFloat(),
+                    2f * resources.displayMetrics.density,
+                    2600L,
+                    false
+                )
             } else {
-                todayList.add(e)
-                moved++
+                row.background = lux(14, 1)
             }
+
+            val lp0 = LinearLayout.LayoutParams(dp(38), dp(38))
+            lp0.rightMargin = dp(10)
+            row.addView(badge(if (isDoneEvent) "✓" else "⏰", 38, 3000L + (i % 4) * 400L), lp0)
+
+            val col = LinearLayout(this)
+            col.orientation = LinearLayout.VERTICAL
+
+            val top = LinearLayout(this)
+            top.orientation = LinearLayout.HORIZONTAL
+            top.gravity = Gravity.CENTER_VERTICAL
+
+            top.addView(
+                serif(
+                    String.format("%02d:%02d", hh, mm),
+                    17f,
+                    true,
+                    if (isDoneEvent) "#A7A092" else "#8A6A1E"
+                )
+            )
+
+            val ttl = label("   " + parts[2], 15f, true, if (isDoneEvent) "#A7A092" else ink)
+            ttl.maxLines = 2
+            top.addView(ttl, LinearLayout.LayoutParams(0, -2, 1f))
+
+            if (isNew) {
+                val chip = label("NEW", 10.5f, true, "#FFF1C2")
+                chip.background = round("#8E905A", 8)
+                chip.setPadding(dp(7), dp(2), dp(7), dp(2))
+                top.addView(chip)
+            }
+            col.addView(top)
+
+            val alertLine = if (an.isNotEmpty()) {
+                "🔔 알림  " + an.joinToString(" · ")
+            } else {
+                "알림 없음"
+            }
+            val al = label(alertLine, 12.5f, false, if (an.isNotEmpty()) "#8A6A1E" else sub)
+            al.setPadding(0, dp(3), 0, 0)
+            col.addView(al)
+
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+
+            val idx = i
+            row.setOnClickListener { eventMenu(idx) }
+            row.setOnLongClickListener {
+                eventMenu(idx)
+                true
+            }
+
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.setMargins(0, dp(5), 0, dp(5))
+            eventBox.addView(row, lp)
         }
 
-        Scheduler.saveEvents(this, yd.first, yd.second, yd.third, keep)
-        Scheduler.saveEvents(this, y, m, d, todayList)
-
-        Toast.makeText(this, "${moved}건을 오늘로 가져왔어요", Toast.LENGTH_SHORT).show()
-        WidgetProvider.refresh(this)
-        show(0)
-    }
-
-    internal fun showScrollDateDialog(
-        title: String,
-        initYear: Int,
-        initMonth: Int,
-        initDay: Int,
-        onPicked: (yy: Int, mm: Int, dd: Int) -> Unit
-    ) {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER
-        row.setPadding(dp(12), dp(12), dp(12), dp(4))
-
-        val yearPicker = NumberPicker(this)
-        yearPicker.minValue = 1920
-        yearPicker.maxValue = 2100
-        yearPicker.value = initYear
-        yearPicker.wrapSelectorWheel = false
-
-        val monthPicker = NumberPicker(this)
-        monthPicker.minValue = 1
-        monthPicker.maxValue = 12
-        monthPicker.value = initMonth
-        monthPicker.wrapSelectorWheel = true
-
-        val dayPicker = NumberPicker(this)
-        dayPicker.minValue = 1
-        dayPicker.maxValue = daysInMonthOf(initYear, initMonth)
-        dayPicker.value = initDay.coerceIn(1, daysInMonthOf(initYear, initMonth))
-        dayPicker.wrapSelectorWheel = true
-
-        fun syncDays() {
-            val maxD = daysInMonthOf(yearPicker.value, monthPicker.value)
-            dayPicker.maxValue = maxD
-            if (dayPicker.value > maxD) {
-                dayPicker.value = maxD
-            }
+        if (shownCount > 0) {
+            val hint = label("일정을 누르면 수정·삭제할 수 있어요", 11.5f, false, sub)
+            hint.setPadding(dp(4), dp(4), 0, 0)
+            eventBox.addView(hint)
         }
-        yearPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
-        monthPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
-
-        val yl = label("년", 15f, true)
-        yl.setTextColor(Color.parseColor("#222222"))
-        yl.setPadding(dp(2), 0, dp(8), 0)
-        val ml = label("월", 15f, true)
-        ml.setTextColor(Color.parseColor("#222222"))
-        ml.setPadding(dp(2), 0, dp(8), 0)
-        val dl = label("일", 15f, true)
-        dl.setTextColor(Color.parseColor("#222222"))
-        dl.setPadding(dp(2), 0, 0, 0)
-
-        row.addView(yearPicker)
-        row.addView(yl)
-        row.addView(monthPicker)
-        row.addView(ml)
-        row.addView(dayPicker)
-        row.addView(dl)
-
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(row)
-            .setPositiveButton("확인") { _, _ ->
-                onPicked(yearPicker.value, monthPicker.value, dayPicker.value)
-            }
-            .setNegativeButton("취소", null)
-            .show()
     }
 
-    internal fun pickYearMonth() {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER
-        row.setPadding(dp(16), dp(12), dp(16), dp(4))
+    // 일정을 누르면 나오는 메뉴
+    private fun eventMenu(idx: Int) {
+        val cur = Scheduler.loadEvents(this, y, m, d)
+        if (idx !in cur.indices) return
+        val p = cur[idx].split("|")
+        val name = if (p.size > 2) p[2] else "일정"
 
-        val yearPicker = NumberPicker(this)
-        yearPicker.minValue = 1970
-        yearPicker.maxValue = 2100
-        yearPicker.value = year
-        yearPicker.wrapSelectorWheel = false
-
-        val monthPicker = NumberPicker(this)
-        monthPicker.minValue = 1
-        monthPicker.maxValue = 12
-        monthPicker.value = month
-        monthPicker.wrapSelectorWheel = true
-
-        val yl = label("년", 16f, true)
-        yl.setTextColor(Color.parseColor("#222222"))
-        yl.setPadding(dp(4), 0, dp(16), 0)
-        val ml = label("월", 16f, true)
-        ml.setTextColor(Color.parseColor("#222222"))
-        ml.setPadding(dp(4), 0, 0, 0)
-
-        row.addView(yearPicker)
-        row.addView(yl)
-        row.addView(monthPicker)
-        row.addView(ml)
-
+        val items = arrayOf<CharSequence>("✏️ 수정하기", "🗑 삭제하기")
         AlertDialog.Builder(this)
-            .setTitle("연·월 선택")
-            .setView(row)
-            .setPositiveButton("이동") { _, _ ->
-                year = yearPicker.value
-                month = monthPicker.value
-                drawMonth()
-            }
-            .setNegativeButton("취소", null)
-            .show()
-    }
-
-    internal fun quickAddEventForDay(y: Int, m: Int, d: Int) {
-        val input = EditText(this)
-        input.hint = "${m}월 ${d}일 할 일 또는 메모 입력"
-        val container = FrameLayout(this)
-        container.setPadding(dp(20), dp(8), dp(20), 0)
-        container.addView(input, FrameLayout.LayoutParams(-1, -2))
-
-        AlertDialog.Builder(this)
-            .setTitle("${y}년 ${m}월 ${d}일 빠른 추가")
-            .setView(container)
-            .setPositiveButton("저장") { _, _ ->
-                val text = input.text.toString().trim()
-                if (text.isNotEmpty()) {
-                    val current = Scheduler.loadEvents(this, y, m, d).toMutableList()
-                    current.add(text)
-                    Scheduler.saveEvents(this, y, m, d, current)
-                    WidgetProvider.refresh(this)
-                    Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
-                    show(0)
-                } else {
-                    Toast.makeText(this, "내용을 입력해 주세요", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("취소", null)
-            .show()
-    }
-
-    internal fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
-        val done = isDone(rawText)
-        val toggleLabel = if (done) "미완료로 되돌리기" else "완료 표시하기"
-        val items = arrayOf<CharSequence>(toggleLabel, "내일로 미루기", "삭제하기")
-
-        AlertDialog.Builder(this)
-            .setTitle(eventText(rawText))
+            .setTitle(name)
             .setItems(items) { _, which ->
-                val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
-                if (index in list.indices) {
-                    if (which == 0) {
-                        list[index] = if (done) undone(rawText) else markDone(rawText)
-                        Scheduler.saveEvents(this, y, m, d, list)
-                        Toast.makeText(
-                            this,
-                            if (done) "완료 해제했어요" else "완료 처리했어요",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else if (which == 1) {
-                        if (moveEvent(y, m, d, index, 1)) {
-                            Toast.makeText(this, "내일로 미뤘어요", Toast.LENGTH_SHORT).show()
-                        }
-                    } else if (which == 2) {
-                        cancelAlarmsOf(y, m, d, list[index])
-                        list.removeAt(index)
-                        Scheduler.saveEvents(this, y, m, d, list)
-                        Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
-                    }
-                    WidgetProvider.refresh(this)
-                    show(0)
+                if (which == 0) {
+                    showEditDialog(idx)
+                } else {
+                    askDelete(idx)
                 }
             }
             .setNegativeButton("닫기", null)
             .show()
     }
 
-    @Suppress("DEPRECATION")
-    internal fun pickedRingtoneUri(data: Intent): Uri? {
-        return data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-    }    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        keepNested = true
+    // ───────── 일정 수정 ─────────
 
-        if (requestCode == REQ_RESTORE) {
-            val picked: Uri? = data?.data
-            if (resultCode == RESULT_OK && picked != null) {
-                val text = DataMirror.readFromUri(this, picked)
-                if (text != null && applyRestore(text)) {
-                    Toast.makeText(this, "이전 데이터를 복구했어요", Toast.LENGTH_LONG).show()
-                    recreate()
-                } else {
-                    showBackupDiagnosis(picked)
-                }
-            }
-            // 파일 선택을 취소하거나 실패해도 같은 창이 계속 뜨지 않게, 이 시점부터 자동 저장 시작
-            if (!DataMirror.isReady(this)) DataMirror.markReady(this)
-            return
-        }
-        if (requestCode == REQ_PICK_BANNER && resultCode == RESULT_OK && data != null) {
-            val u: Uri? = data.data
-            if (u != null && BgImage.save(this, u)) {
-                recreate()
-            } else {
-                Toast.makeText(this, "사진을 불러오지 못했어요", Toast.LENGTH_SHORT).show()
-            }
-        }
-        if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null) {
-            val r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            if (r != null && r.isNotEmpty()) {
-                val said = r[0]
-                Toast.makeText(this, Voice.add(this, said), Toast.LENGTH_LONG).show()
-                val alarmMsg = VoiceAlarm.schedule(this, said)
-                if (alarmMsg != null) {
-                    Toast.makeText(this, alarmMsg, Toast.LENGTH_LONG).show()
-                }
-                WidgetProvider.refresh(this)
-                show(cur)
-            }
-        }
-        if (requestCode == REQ_RINGTONE && resultCode == RESULT_OK && data != null) {
-            val u: Uri? = pickedRingtoneUri(data)
-            AlarmRinger.setUri(this, u)
-            show(cur)
-        }
-    }
+    private fun showEditDialog(idx: Int) {
+        val cur = Scheduler.loadEvents(this, y, m, d).toMutableList()
+        if (idx !in cur.indices) return
+        val raw = cur[idx]
+        val p = raw.split("|")
+        if (p.size < 3) return
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        keepNested = true
-        if (requestCode == REQ_NOTIFICATION) {
-            return
-        }
-        LocalMusic.onResult(requestCode, grantResults)
-    }
-
-    override fun onResume() {
-        super.onResume()
-
-        // 앱 잠금: 처음 열 때, 또는 30초 넘게 나갔다 오면 PIN을 다시 물음
-        if (ready && lockEnabled()) {
-            val away = leftAt > 0L && System.currentTimeMillis() - leftAt > 30000L
-            if (!unlocked || away) {
-                unlocked = false
-                showLockDialog()
-            }
-        }
-
-        // 앱을 잠시라도 나갔다 돌아오면 달력 화면으로 (사진·알람음 선택 등에서 돌아올 때는 유지)
-        if (!keepNested && nestedDay != null && leftAt > 0L &&
-            System.currentTimeMillis() - leftAt > 2000L
-        ) {
-            nestedDay = null
-            nestedSection = null
-            nestedSubAction = null
-        }
-        val comingBack = keepNested
-        keepNested = false
-
-        if (AlarmRinger.ringing) showRingingDialog()
-        if (ready) {
-            // 낮·밤 자동 / 계절 자동 테마: 시간이 지나 바뀌었으면 다시 적용
-            if (themeIndex() != appliedTheme && !isEmbeddedActive()) {
-                applyTheme()
-            }
-            if (cur == 0 && (!isEmbeddedActive() || comingBack)) {
-                show(0)
-            }
-            WidgetProvider.refresh(this)
-            Weather.refresh(this) {
-                runOnUiThread {
-                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
-                }
-            }
-
-            // 도착한 타임캡슐 보여주기 (앱 잠금이 풀린 상태에서만)
-            if (!lockEnabled() || unlocked) {
-                Capsule.showDue(this)
-                // 쇼핑앱에 다녀왔다면 "구매하셨나요?"를 묻고 도착일 알림을 예약
-                ShopLinks.checkReturn(this)
-            }
-        }
-    }
-
-    internal fun showRingingDialog() {
-        if (ringDialog?.isShowing == true) return
-        ringDialog = AlertDialog.Builder(this)
-            .setTitle("⏰ 알람이 울리고 있어요")
-            .setCancelable(false)
-            .setPositiveButton("끄기") { _, _ -> AlarmRinger.stopAll(this) }
-            .setNeutralButton("5분 뒤 다시") { _, _ ->
-                AlarmScheduler.snooze(this, "알람", 5)
-                AlarmRinger.stopAll(this)
-            }
-            .show()
-    }
-
-    internal fun startVoice() {
-        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "예: 1분 후 약속 알람 울려줘")
-        try {
-            startActivityForResult(i, REQ_VOICE)
-        } catch (_: Exception) {
-            Toast.makeText(this, "이 폰에서 음성 인식을 쓸 수 없어요", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    internal fun pickRingtone() {
-        val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "알람음 선택")
-        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-        i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmRinger.uri(this))
-        startActivityForResult(i, REQ_RINGTONE)
-    }
-
-    // ───────── 목업 디자인: 상단 헤더 ─────────
-
-    internal fun quoteOfDay(): String {
-        val quotes = arrayOf(
-            "오늘도, 좋은 하루가 되세요.",
-            "작은 하루가 모여 큰 흐름이 돼요.",
-            "천천히, 그러나 멈추지 않고.",
-            "오늘의 나에게 수고했다고 말해 주세요.",
-            "좋은 일은 가까이에 있어요.",
-            "한 걸음이면 충분해요.",
-            "당신의 하루를 응원해요."
-        )
-        val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1
-        return quotes[dow]
-    }
-
-    internal fun buildHeader(): View {
-        val box = FrameLayout(this)
-        val bgd = BgImage.drawable(this)
-        if (bgd != null) {
-            val iv = ImageView(this)
-            iv.scaleType = ImageView.ScaleType.CENTER_CROP
-            iv.setImageDrawable(bgd)
-            box.addView(iv, FrameLayout.LayoutParams(-1, -1))
-        } else {
-            DailyBanner.attach(box)
-        }
-
-        // 위쪽을 살짝 밝게 해서 진한 제목이 잘 보이게 함
-        val scrim = View(this)
-        scrim.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#A6FFF6D6"), Color.parseColor("#00FFF6D6"))
-        )
-        box.addView(scrim, FrameLayout.LayoutParams(-1, dp(170), Gravity.TOP))
-
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.gravity = Gravity.CENTER_HORIZONTAL
-        col.setPadding(0, dp(34), 0, 0)
-
-        // 제목 틀 크기: 세로는 약 2/3, 가로는 약 80%로 줄임
-        val t1 = serif("DAYFLOW", 28f, true, "#FFE9A6")
-        t1.setShadowLayer(6f, 0f, 2f, Color.parseColor("#99000000"))
-        t1.letterSpacing = 0.05f
-        t1.includeFontPadding = false
-        t1.gravity = Gravity.CENTER
-        val t2 = serif("Live the Day, Flow the Life", 10.5f, false, "#F6EFD0")
-        t2.typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-        t2.setShadowLayer(5f, 0f, 1f, Color.parseColor("#99000000"))
-        t2.includeFontPadding = false
-        t2.gravity = Gravity.CENTER
-        // 제목 틀: 버튼처럼 금빛이 테두리를 따라 계속 움직임
-        val plate = LinearLayout(this)
-        plate.orientation = LinearLayout.VERTICAL
-        plate.gravity = Gravity.CENTER_HORIZONTAL
-        plate.setPadding(dp(18), dp(4), dp(18), dp(5))
-        plate.background = goldBorder(round("#B3202414", 16), 16, 3f, 3600L, true)
-        plate.addView(t1)
-        plate.addView(t2)
-        col.addView(plate, LinearLayout.LayoutParams(-2, -2))
-        box.addView(col, FrameLayout.LayoutParams(-1, -2))
-
-        val menuBtn = label("☰", 26f, true)
-        menuBtn.setTextColor(Color.parseColor("#4A4A1E"))
-        menuBtn.setPadding(dp(14), dp(8), dp(14), dp(8))
-        menuBtn.setOnClickListener { showMainMenu() }
-        val mlp = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)
-        mlp.topMargin = dp(34)
-        box.addView(menuBtn, mlp)
-
-        val gearBtn = label("⚙", 26f, true)
-        gearBtn.setTextColor(Color.parseColor("#4A4A1E"))
-        gearBtn.setPadding(dp(14), dp(8), dp(14), dp(8))
-        gearBtn.setOnClickListener {
-            val n = Calendar.getInstance()
-            openNestedDay(n.get(Calendar.YEAR), n.get(Calendar.MONTH) + 1, n.get(Calendar.DAY_OF_MONTH), "my", null)
-        }
-        val glp = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END)
-        glp.topMargin = dp(34)
-        box.addView(gearBtn, glp)
-
-        val quote = label("“" + quoteOfDay() + "”", 14f, false)
-        quote.setTextColor(Color.parseColor("#F6F0D2"))
-        quote.setShadowLayer(2f, 0f, 1f, Color.parseColor("#66000000"))
-        quote.gravity = Gravity.CENTER
-        quote.setPadding(dp(26), dp(10), dp(26), dp(10))
-        quote.background = softGradient(22, pal().dark1, pal().dark2, pal().edge)
-        val qlp = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-        qlp.bottomMargin = dp(22)
-        box.addView(quote, qlp)
-
-        return box
-    }
-
-    // ☰ 메뉴: 홈 전체 메뉴와 같은 금빛 버튼 목록
-    internal fun showMainMenu() {
-        val n = Calendar.getInstance()
-        val y = n.get(Calendar.YEAR)
-        val m = n.get(Calendar.MONTH) + 1
-        val d = n.get(Calendar.DAY_OF_MONTH)
+        val oldH = p[0].toIntOrNull() ?: 0
+        val oldM = p[1].toIntOrNull() ?: 0
+        val codes = if (p.size > 3) p[3] else ""
+        val done = raw.endsWith("|done")
 
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
-        box.background = luxBackground(22, 0)
-        box.setPadding(dp(14), dp(6), dp(14), dp(16))
+        box.setPadding(dp(20), dp(12), dp(20), dp(4))
 
-        box.addView(luxSectionTitle("메뉴"))
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
 
-        var dlg: AlertDialog? = null
+        val hEdit = EditText(this)
+        styleInput(hEdit, "시")
+        hEdit.gravity = Gravity.CENTER
+        hEdit.inputType = InputType.TYPE_CLASS_NUMBER
+        hEdit.setText(oldH.toString())
+        row.addView(hEdit, LinearLayout.LayoutParams(dp(64), -2))
 
-        fun addRow(title: String, subtitle: String, tint: Int, action: () -> Unit) {
-            val lp = LinearLayout.LayoutParams(-1, -2)
-            lp.topMargin = dp(8)
-            box.addView(
-                nestedActionButton(title, subtitle, tint) {
-                    dlg?.dismiss()
-                    action()
-                },
-                lp
-            )
-        }
+        row.addView(label("  :  ", 16f, true, ink))
 
-        addRow("📍 오늘로 이동", "이번 달 달력으로 돌아가기", 0) {
-            resetToday()
-            closeNestedDay()
-        }
-        addRow("🔍 일정·메모 검색", "찾고 싶은 글을 바로 찾기", 1) {
-            showSearchDialog()
-        }
-        addRow("🎨 테마 바꾸기", "배경 색과 분위기", 2) {
-            pickTheme()
-        }
-        addRow("🛒 오늘 쇼핑 링크", "링크 저장과 도착 알림", 0) {
-            ShopLinks.onChanged = { drawMonth() }
-            ShopLinks.show(this, y, m, d)
-        }
-        addRow("💌 타임캡슐", "미래의 나에게 쓰는 글", 1) {
-            Capsule.list(this)
-        }
-        addRow("👤 MY 설정", "알림·백업·잠금", 2) {
-            openNestedDay(y, m, d, "my", null)
-        }
+        val mEdit = EditText(this)
+        styleInput(mEdit, "분")
+        mEdit.gravity = Gravity.CENTER
+        mEdit.inputType = InputType.TYPE_CLASS_NUMBER
+        mEdit.setText(oldM.toString())
+        row.addView(mEdit, LinearLayout.LayoutParams(dp(64), -2))
+        box.addView(row)
 
-        val scroll = ScrollView(this)
-        scroll.addView(box)
+        val tEdit = EditText(this)
+        styleInput(tEdit, "일정 제목")
+        tEdit.setSingleLine(true)
+        tEdit.setText(p[2])
+        val tlp = LinearLayout.LayoutParams(-1, -2)
+        tlp.topMargin = dp(10)
+        box.addView(tEdit, tlp)
 
-        val dialog = AlertDialog.Builder(this).setView(scroll).create()
-        dialog.window?.setBackgroundDrawable(
-            android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-        )
-        dlg = dialog
-        dialog.show()
-    }
+        val note = label("이 날의 이 일정만 바뀌어요", 11.5f, false, sub)
+        note.setPadding(dp(4), dp(8), 0, 0)
+        box.addView(note)
 
-    // ───────── 목업 디자인: 하단 탭 ─────────
+        AlertDialog.Builder(this)
+            .setTitle("일정 수정")
+            .setView(box)
+            .setPositiveButton("저장") { _, _ ->
+                val nh = hEdit.text.toString().trim().toIntOrNull()
+                val nm = mEdit.text.toString().trim().toIntOrNull()
+                val nt = tEdit.text.toString().trim()
+                    .replace("|", " ")
+                    .replace("\n", " ")
 
-    internal fun updateNav() {
-        navBox.removeAllViews()
+                if (nh == null || nm == null || nh < 0 || nh > 23 || nm < 0 || nm > 59) {
+                    Toast.makeText(this, "시(0-23)와 분(0-59)을 입력하세요", Toast.LENGTH_SHORT).show()
+                } else if (nt.isEmpty()) {
+                    Toast.makeText(this, "일정 제목을 입력하세요", Toast.LENGTH_SHORT).show()
+                } else {
+                    // 옛 알림 취소
+                    for (cd in codes.split(",")) {
+                        val off = cd.toIntOrNull() ?: continue
+                        try {
+                            Scheduler.cancel(this, y, m, d, oldH, oldM, off)
+                        } catch (_: Exception) {
+                        }
+                    }
 
-        val active = when {
-            nestedDay == null -> 0
-            nestedSection == "memo" -> 1
-            nestedSection == "music" -> 2
-            nestedSection == "my" -> 3
-            else -> 0
-        }
-        val icons = arrayOf("🏠", "📝", "🎵", "👤")
-        val names = arrayOf("홈", "메모", "음악", "MY")
+                    val newRaw = nh.toString() + "|" + nm + "|" + nt + "|" + codes +
+                        (if (done) "|done" else "")
+                    val latest = Scheduler.loadEvents(this, y, m, d).toMutableList()
+                    if (idx in latest.indices) {
+                        latest[idx] = newRaw
+                        Scheduler.saveEvents(this, y, m, d, latest)
+                    }
 
-        for (idx in 0..3) {
-            val item = LinearLayout(this)
-            item.orientation = LinearLayout.VERTICAL
-            item.gravity = Gravity.CENTER
-            if (idx == active) {
-                item.background = softGradient(24, pal().dark1, pal().dark2, pal().edge)
+                    // 새 알림 예약 (완료한 일정은 예약하지 않아요)
+                    if (!done) {
+                        for (cd in codes.split(",")) {
+                            val off = cd.toIntOrNull() ?: continue
+                            scheduleIfFuture(y, m, d, nh, nm, off, nt)
+                        }
+                    }
+
+                    highlightIdx = idx
+                    showEvents()
+                    Toast.makeText(this, "일정을 수정했어요", Toast.LENGTH_SHORT).show()
+                }
             }
-            val ic = label(icons[idx], 19f, false)
-            ic.gravity = Gravity.CENTER
-            val tx = label(names[idx], 11f, true)
-            tx.setTextColor(Color.parseColor("#F3ECC8"))
-            tx.gravity = Gravity.CENTER
-            tx.setPadding(0, dp(1), 0, 0)
-            item.addView(ic)
-            item.addView(tx)
-            item.setOnClickListener { onNavTap(idx) }
-
-            val lp = LinearLayout.LayoutParams(0, dp(56), 1f)
-            lp.setMargins(dp(2), 0, dp(2), 0)
-            navBox.addView(item, lp)
-        }
-
-        // 메모 입력 화면에서는 키보드와 겹치지 않게 숨김
-        navBox.visibility =
-            if (nestedDay != null && nestedSubAction == "memo_view") View.GONE else View.VISIBLE
+            .setNegativeButton("취소", null)
+            .show()
     }
 
-    internal fun onNavTap(idx: Int) {
-        val n = Calendar.getInstance()
-        val y = n.get(Calendar.YEAR)
-        val m = n.get(Calendar.MONTH) + 1
-        val d = n.get(Calendar.DAY_OF_MONTH)
-        if (idx == 0) {
-            closeNestedDay()
-        } else if (idx == 1) {
-            openNestedDay(y, m, d, "memo", null)
-        } else if (idx == 2) {
-            openNestedDay(y, m, d, "music", null)
-        } else {
-            openNestedDay(y, m, d, "my", null)
-        }
+    // ───────── 일정 삭제 ─────────
+
+    private fun sameEvent(raw: String, h: Int, mi: Int, title: String): Boolean {
+        val p = raw.split("|")
+        return p.size >= 3 &&
+            p[0].toIntOrNull() == h &&
+            p[1].toIntOrNull() == mi &&
+            p[2] == title
     }
 
-    @Suppress("DEPRECATION")
-    internal fun installInsets(outer: View) {
-        outer.setOnApplyWindowInsetsListener { _, insets ->
-            val lp = navBox.layoutParams as LinearLayout.LayoutParams
-            lp.bottomMargin = dp(10) + insets.systemWindowInsetBottom
-            navBox.layoutParams = lp
-            insets
-        }
-    }
+    // 이 날 이후에 같은 시각·제목의 일정이 있는 날짜들 (반복 일정 찾기)
+    private fun laterSameDays(h: Int, mi: Int, title: String): List<Triple<Int, Int, Int>> {
+        val out = ArrayList<Triple<Int, Int, Int>>()
+        val c = Calendar.getInstance()
+        c.set(y, m - 1, d, 12, 0, 0)
 
-    internal fun openNestedDay(y: Int, m: Int, d: Int, section: String? = null, subAction: String? = null) {
-        nestedDay = Triple(y, m, d)
-        nestedSection = section
-        nestedSubAction = subAction
-        show(0)
-    }
+        for (i in 1..1830) {
+            c.add(Calendar.DAY_OF_MONTH, 1)
+            val yy = c.get(Calendar.YEAR)
+            val mm = c.get(Calendar.MONTH) + 1
+            val dd = c.get(Calendar.DAY_OF_MONTH)
 
-    internal fun closeNestedDay() {
-        nestedDay = null
-        nestedSection = null
-        nestedSubAction = null
-        show(0)
-    }
-
-    // MemoView 등 다른 곳에서 화면을 열어도 메뉴 상태를 유지하기 위해
-    override fun startActivity(intent: Intent?, options: Bundle?) {
-        keepNested = true
-        super.startActivity(intent, options)
-    }
-
-    // 메모장 맨 위에 바로 글을 쓰는 입력칸
-    internal fun buildMemoEditor(y: Int, m: Int, d: Int): View {
-        val c = card()
-        c.setPadding(dp(14), dp(12), dp(14), dp(12))
-
-        val titleRow = LinearLayout(this)
-        titleRow.orientation = LinearLayout.HORIZONTAL
-        titleRow.gravity = Gravity.CENTER_VERTICAL
-
-        val dateLabel = label("✏️ ${y}년 ${m}월 ${d}일 메모", 14f, true)
-        dateLabel.setTextColor(Color.parseColor("#555943"))
-        titleRow.addView(dateLabel, wrap())
-
-        val dateBtn = label("날짜 변경", 12f, true)
-        styleButton(dateBtn, 1, 12)
-        dateBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
-        dateBtn.setOnClickListener {
-            showScrollDateDialog("메모 날짜 선택", y, m, d) { yy, mm, dd ->
-                nestedDay = Triple(yy, mm, dd)
-                show(0)
+            val list = Scheduler.loadEvents(this, yy, mm, dd)
+            for (e in list) {
+                if (sameEvent(e, h, mi, title)) {
+                    out.add(Triple(yy, mm, dd))
+                    break
+                }
             }
         }
-        titleRow.addView(dateBtn)
-        c.addView(titleRow)
-
-        val existing = Scheduler.getMemo(this, y, m, d)
-        if (existing.isNotBlank()) {
-            val note = label("이 날짜에 이미 메모가 있어요. 저장하면 아래에 이어서 붙어요.", 11.5f, false)
-            note.setTextColor(Color.parseColor("#8895A7"))
-            note.setPadding(0, dp(4), 0, 0)
-            c.addView(note)
-        }
-
-        val input = EditText(this)
-        input.hint = "여기에 바로 적어 보세요"
-        input.minLines = 5
-        input.gravity = Gravity.TOP or Gravity.START
-        input.textSize = 15f
-        input.setTextColor(Color.parseColor("#222222"))
-        input.setHintTextColor(Color.parseColor("#A7A092"))
-        input.background = round("#F8F5ED", 12)
-        input.setPadding(dp(12), dp(10), dp(12), dp(10))
-        val ilp = LinearLayout.LayoutParams(-1, -2)
-        ilp.topMargin = dp(8)
-        c.addView(input, ilp)
-
-        val save = label("저장", 14f, true)
-        save.gravity = Gravity.CENTER
-        styleButton(save, 0, 12)
-        save.setPadding(0, dp(10), 0, dp(10))
-        save.setOnClickListener {
-            val text = input.text.toString().trim()
-            if (text.isEmpty()) {
-                Toast.makeText(this, "내용을 입력해 주세요", Toast.LENGTH_SHORT).show()
-            } else {
-                val old = Scheduler.getMemo(this, y, m, d)
-                val merged = if (old.isBlank()) text else old.trimEnd() + "\n" + text
-                Scheduler.setMemo(this, y, m, d, merged)
-                Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
-                WidgetProvider.refresh(this)
-                show(0)
-            }
-        }
-        val slp = LinearLayout.LayoutParams(-1, -2)
-        slp.topMargin = dp(8)
-        c.addView(save, slp)
-
-        return c
+        return out
     }
 
-    // 날짜 상세 화면(DayActivity) 열기
-    internal fun openDayEditor(y: Int, m: Int, d: Int) {
-        val i = Intent(this, DayActivity::class.java)
-        i.putExtra("y", y)
-        i.putExtra("m", m)
-        i.putExtra("d", d)
-        keepNested = true
-        startActivity(i)
-    }    // ───────── 재설치 후 데이터 복구 ─────────
+    private fun askDelete(idx: Int) {
+        val cur = Scheduler.loadEvents(this, y, m, d)
+        if (idx !in cur.indices) return
 
-    internal fun applyRestore(text: String): Boolean {
-        val n = DataMirror.restore(this, text)
-        if (n < 0) return false
-        DataMirror.markReady(this)
-        Fortune.load(this)
-        rescheduleAlarmsAfterRestore()
-        return true
-    }
+        val p = cur[idx].split("|")
+        val h = p.getOrNull(0)?.toIntOrNull() ?: 0
+        val mi = p.getOrNull(1)?.toIntOrNull() ?: 0
+        val title = p.getOrNull(2) ?: ""
 
-    // 처음 실행할 때 이전 백업이 있으면 자동으로 복구해요.
-    // 백업은 있는데 읽지 못했다면 새로 시작해 버리지 않고 먼저 물어봐요
-    // (그냥 시작하면 빈 데이터가 백업을 덮어쓸 수 있어요)
-    internal fun autoRestoreIfNeeded() {
-        if (DataMirror.isReady(this)) return
+        val later = laterSameDays(h, mi, title)
 
-        val text = DataMirror.readLatest(this)
-        if (text != null && applyRestore(text)) {
-            Toast.makeText(this, "이전 데이터를 자동으로 복구했어요", Toast.LENGTH_LONG).show()
+        if (later.isEmpty()) {
+            removeEvent(idx)
             return
         }
 
-        if (DataMirror.backupExists(this)) {
-            needRestorePrompt = true
-        } else {
-            DataMirror.markReady(this)
-        }
-    }
-
-    // 이전 백업이 있는데 자동으로 못 읽을 때 딱 한 번만 묻는 창
-    // 어떤 버튼을 눌러도(창을 닫아도) 다시 뜨지 않고, 그 순간부터 자동 저장이 시작됨
-    internal fun promptRestore() {
         AlertDialog.Builder(this)
-            .setTitle("이전 데이터 복구")
-            .setMessage(
-                "이전에 쓰던 일정·메모·D-day 백업 파일이 휴대폰에 남아 있어요.\n\n" +
-                    "이번 한 번만 파일을 골라 주세요. 그 뒤로는 자동으로 저장되고, 다시 설치해도 자동으로 복구돼요.\n\n" +
-                    "'나중에'를 누르면 MY → 백업·홈 배너에서 언제든 불러올 수 있어요."
-            )
-            .setPositiveButton("파일 선택해서 복구") { _, _ -> pickBackupFile() }
-            .setNeutralButton("나중에") { _, _ -> DataMirror.markReady(this) }
-            .setNegativeButton("새로 시작") { _, _ ->
-                AlertDialog.Builder(this)
-                    .setMessage("이전 기록 없이 새로 시작할까요? (이전 백업 파일은 그대로 남아 있어요)")
-                    .setPositiveButton("새로 시작") { _, _ -> DataMirror.markReady(this) }
-                    .setNegativeButton("취소") { _, _ -> promptRestore() }
-                    .setCancelable(false)
-                    .show()
+            .setTitle("반복 일정을 삭제할까요?")
+            .setMessage("이 날 이후에도 같은 일정이 ${later.size}개 더 있어요.")
+            .setPositiveButton("이 일정만") { _, _ -> removeEvent(idx) }
+            .setNeutralButton("이후 것도 모두") { _, _ ->
+                for (day in later) {
+                    removeMatching(day.first, day.second, day.third, h, mi, title)
+                }
+                removeEvent(idx)
+                Toast.makeText(this, "반복 일정을 함께 삭제했어요", Toast.LENGTH_SHORT).show()
             }
-            .setOnCancelListener { DataMirror.markReady(this) }
+            .setNegativeButton("취소", null)
             .show()
     }
 
-    internal fun pickBackupFile() {
-        val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
-        i.addCategory(Intent.CATEGORY_OPENABLE)
-        i.type = "*/*"
-        i.putExtra(
-            Intent.EXTRA_MIME_TYPES,
-            arrayOf("application/json", "text/plain", "application/octet-stream")
-        )
-        if (Build.VERSION.SDK_INT >= 26) {
-            i.putExtra(
-                "android.provider.extra.INITIAL_URI",
-                Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments%2FDAYFLOW")
-            )
-        }
-        try {
-            startActivityForResult(i, REQ_RESTORE)
-        } catch (_: Exception) {
-            Toast.makeText(this, "파일 선택 화면을 열 수 없어요", Toast.LENGTH_SHORT).show()
-        }
-    }
+    // 특정 날짜에서 같은 시각·제목의 일정을 모두 지우고 알림도 취소
+    private fun removeMatching(yy: Int, mm: Int, dd: Int, h: Int, mi: Int, title: String) {
+        val cur = Scheduler.loadEvents(this, yy, mm, dd).toMutableList()
+        var changed = false
 
-    // 재설치하면 예약된 알림이 사라지므로, 복구한 일정의 알림을 다시 예약
-    internal fun rescheduleAlarmsAfterRestore() {
-        try {
-            val now = System.currentTimeMillis()
-            for (i in 0..400) {
-                val day = Calendar.getInstance()
-                day.add(Calendar.DAY_OF_MONTH, i)
-                val y = day.get(Calendar.YEAR)
-                val m = day.get(Calendar.MONTH) + 1
-                val d = day.get(Calendar.DAY_OF_MONTH)
-
-                for (raw in Scheduler.loadEvents(this, y, m, d)) {
-                    if (isDone(raw)) continue
-                    val core = undone(raw)
-                    if (!isTimed(core)) continue
-                    val p = core.split("|")
-                    if (p.size <= 3) continue
-
-                    val h = p[0].trim().toInt()
-                    val mi = p[1].trim().toInt()
+        for (i in cur.indices.reversed()) {
+            if (sameEvent(cur[i], h, mi, title)) {
+                val p = cur[i].split("|")
+                if (p.size > 3) {
                     for (cd in p[3].split(",")) {
                         val off = cd.toIntOrNull() ?: continue
-                        val t = Calendar.getInstance()
-                        t.set(y, m - 1, d, h, mi, 0)
-                        t.add(Calendar.DAY_OF_MONTH, -off)
-                        if (t.timeInMillis > now) {
-                            try {
-                                Scheduler.schedule(this, y, m, d, h, mi, off, p[2])
-                            } catch (_: Exception) {
-                            }
+                        try {
+                            Scheduler.cancel(this, yy, mm, dd, h, mi, off)
+                        } catch (_: Exception) {
                         }
                     }
                 }
+                cur.removeAt(i)
+                changed = true
             }
-        } catch (_: Exception) {
-        }
-    }
-
-    // 고른 파일이 새 앱 형식이 아닐 때, 파일 앞부분을 화면에 보여줌 (캡처해서 보내면 형식을 알 수 있음)
-    internal fun showBackupDiagnosis(uri: Uri) {
-        var info = "파일을 읽지 못했어요."
-        try {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (bytes != null) {
-                val isZip = bytes.size >= 2 && bytes[0].toInt() == 0x50 && bytes[1].toInt() == 0x4B
-                info = if (isZip) {
-                    "압축(ZIP) 파일이에요.\n크기: ${bytes.size}바이트"
-                } else {
-                    "크기: ${bytes.size}바이트\n\n" + String(bytes, Charsets.UTF_8).take(600)
-                }
-            }
-        } catch (_: Exception) {
         }
 
-        val name = uri.lastPathSegment ?: "알 수 없음"
-        val tv = TextView(this)
-        tv.text = "파일 이름: $name\n\n$info"
-        tv.textSize = 12f
-        tv.setTextIsSelectable(true)
-        tv.setPadding(dp(18), dp(12), dp(18), dp(12))
-        val sv = ScrollView(this)
-        sv.addView(tv)
-
-        AlertDialog.Builder(this)
-            .setTitle("새 앱 형식이 아니에요")
-            .setView(sv)
-            .setPositiveButton("확인", null)
-            .show()
-    }
-
-    // 메모장·음악 플레이어가 열려 있는 동안은 화면을 다시 그리지 않음 (입력 중 글자 보호)
-    internal fun isEmbeddedActive(): Boolean {
-        return nestedDay != null &&
-            (nestedSubAction == "memo_view" || nestedSubAction == "player")
-    }
-
-    override fun onDestroy() {
-        // 닫힌 화면을 붙잡고 있지 않도록 정리
-        ShopLinks.onChanged = null
-        Capsule.dismiss()
-        super.onDestroy()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        // 화면을 떠날 때도 저장해서, 바로 지워도 최신 데이터가 남게 해요
-        try {
-            DataMirror.saveIfReady(this)
-        } catch (_: Throwable) {
-        }
+        if (changed) Scheduler.saveEvents(this, yy, mm, dd, cur)
     }
 
     override fun onStop() {
         super.onStop()
-        leftAt = System.currentTimeMillis()
-        // 앱을 나갈 때마다 데이터를 휴대폰에 복사해 둠
         try {
             DataMirror.saveIfReady(this)
         } catch (_: Throwable) {
         }
     }
 
-    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-    override fun onBackPressed() {
-        if (nestedSubAction != null) {
-            nestedSubAction = null
-            show(0)
-        } else if (nestedSection != null) {
-            nestedSection = null
-            show(0)
-        } else if (nestedDay != null) {
-            closeNestedDay()
-        } else {
-            super.onBackPressed()
-        }
-    }
+    private fun removeEvent(idx: Int) {
+        val cur = Scheduler.loadEvents(this, y, m, d)
 
-    // 메모장·플레이어를 스크롤 안에 넣지 않고 화면 전체로 보여줌
-    internal fun buildEmbeddedScreen(
-        title: String,
-        backLabel: String,
-        extra: View?,
-        content: () -> View
-    ): View {
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.setPadding(0, dp(24), 0, 0)
+        if (idx < cur.size) {
+            val p = cur[idx].split("|")
 
-        val bar = LinearLayout(this)
-        bar.orientation = LinearLayout.HORIZONTAL
-        bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(12), dp(4), dp(12), dp(8))
+            if (p.size > 3) {
+                val h = p[0].toIntOrNull() ?: 0
+                val mi = p[1].toIntOrNull() ?: 0
 
-        val back = label(backLabel, 13f, true)
-        styleButton(back, 0, 12)
-        back.setPadding(dp(12), dp(6), dp(12), dp(6))
-        back.setOnClickListener {
-            nestedSubAction = null
-            show(0)
-        }
-        bar.addView(back)
-
-        val titleView = label(title, 16f, true)
-        titleView.setTextColor(Color.parseColor("#F6F0D2"))
-        titleView.setPadding(dp(10), 0, dp(8), 0)
-        bar.addView(titleView, wrap())
-
-        val close = label("✕", 14f, true)
-        styleButton(close, 1, 12)
-        close.setPadding(dp(10), dp(5), dp(10), dp(5))
-        close.setOnClickListener { closeNestedDay() }
-        bar.addView(close)
-
-        col.addView(bar, LinearLayout.LayoutParams(-1, -2))
-
-        if (extra != null) {
-            val elp = LinearLayout.LayoutParams(-1, -2)
-            elp.setMargins(dp(12), 0, dp(12), dp(8))
-            col.addView(extra, elp)
-        }
-
-        val holder = FrameLayout(this)
-        holder.addView(content(), FrameLayout.LayoutParams(-1, -1))
-        col.addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
-        return col
-    }
-
-    internal fun circleButton(text: String): TextView {
-        val t = label(text, 22f, true)
-        t.gravity = Gravity.CENTER
-        t.setTextColor(Color.parseColor("#F6F0D2"))
-        t.background = goldBorder(softGradient(18, pal().dark1, pal().dark2, null), 18, 2f, 3600L)
-        return t
-    }
-
-    internal fun buildHome(): View {
-        val currentNested = nestedDay
-        if (currentNested != null) {
-            if (nestedSection == "memo" && nestedSubAction == "memo_view") {
-                val editor = buildMemoEditor(
-                    currentNested.first,
-                    currentNested.second,
-                    currentNested.third
-                )
-                return buildEmbeddedScreen("📝 메모장", "‹ 메모 메뉴", editor) { MemoView.build(this) }
-            }
-            if (nestedSection == "music" && nestedSubAction == "player") {
-                return buildEmbeddedScreen("🎵 음악 플레이어", "‹ 음악 메뉴", null) { MusicView.build(this) }
-            }
-            return buildNestedFrame(currentNested.first, currentNested.second, currentNested.third)
-        }
-
-        val sv = ScrollView(this)
-        sv.setBackgroundColor(Color.TRANSPARENT)
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setPadding(0, 0, 0, dp(16))
-        sv.addView(root)
-
-        root.addView(buildHeader(), LinearLayout.LayoutParams(-1, dp(250)))
-
-        // 달력 카드 (유리 느낌의 크림색)
-        val cal = LinearLayout(this)
-        cal.orientation = LinearLayout.VERTICAL
-        cal.background = goldBorder(softGradient(28, "#FCF8E8", "#E9E0BE", null), 28, 2.5f, 6000L)
-        cal.elevation = dp(6).toFloat()
-        cal.setPadding(dp(6), dp(4), dp(6), dp(12))
-
-        val head = LinearLayout(this)
-        head.orientation = LinearLayout.HORIZONTAL
-        head.gravity = Gravity.CENTER_VERTICAL
-        head.setPadding(dp(6), dp(10), dp(6), dp(10))
-
-        val prev = circleButton("‹")
-        head.addView(prev, LinearLayout.LayoutParams(dp(36), dp(36)))
-
-        monthTitle = serif("", 23f, true, "#2B2A1C")
-        monthTitle.gravity = Gravity.CENTER
-        monthTitle.setOnClickListener { pickYearMonth() }
-        head.addView(monthTitle, wrap())
-
-        todayBtn = label("오늘", 12f, true)
-        todayBtn.gravity = Gravity.CENTER
-        styleButton(todayBtn, 0, 12)
-        todayBtn.background = goldBorder(engraved(0, 12), 12, 1.8f, 3200L)
-        todayBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
-        todayBtn.setOnClickListener { goToday() }
-        val tlp = LinearLayout.LayoutParams(-2, -2)
-        tlp.setMargins(0, 0, dp(8), 0)
-        head.addView(todayBtn, tlp)
-
-        val next = circleButton("›")
-        head.addView(next, LinearLayout.LayoutParams(dp(36), dp(36)))
-        cal.addView(head)
-
-        val week = LinearLayout(this)
-        week.orientation = LinearLayout.HORIZONTAL
-        week.setBackgroundColor(Color.parseColor("#EFE6C6"))
-        val dayNames = arrayOf("일", "월", "화", "수", "목", "금", "토")
-        for (i in 0..6) {
-            var color = "#3A3920"
-            if (i == 0) color = "#C62828"
-            if (i == 6) color = "#2E6B2E"
-            val w = serif(dayNames[i], 15f, true, color)
-            w.gravity = Gravity.CENTER
-            w.setPadding(0, dp(9), 0, dp(9))
-            week.addView(w, wrap())
-        }
-        cal.addView(week)
-
-        gridBox = LinearLayout(this)
-        gridBox.orientation = LinearLayout.VERTICAL
-        cal.addView(gridBox)
-
-        prev.setOnClickListener {
-            month -= 1
-            if (month < 1) {
-                month = 12
-                year -= 1
-            }
-            drawMonth()
-        }
-        next.setOnClickListener {
-            month += 1
-            if (month > 12) {
-                month = 1
-                year += 1
-            }
-            drawMonth()
-        }
-
-        val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.setMargins(dp(12), dp(-6), dp(12), dp(12))
-        root.addView(cal, lp)
-
-                addCard(root, weatherCard(), 12)
-        addCard(root, timeMachineCard(), 12)
-        addCard(root, fortuneHeroCard(), 12)
-        addCard(root, reportCard(), 12)
-        addCard(root, todayFocusCard(), 12)
-        addCard(root, upcomingCard(), 12)
-        addCard(root, briefCard(), 20)
-
-        drawMonth()
-        return sv
-    }
-
-    internal fun addDday() {
-        val n = Calendar.getInstance()
-        showScrollDateDialog(
-            "D-day 날짜 선택",
-            n.get(Calendar.YEAR),
-            n.get(Calendar.MONTH) + 1,
-            n.get(Calendar.DAY_OF_MONTH)
-        ) { yy, mm, dd ->
-            val e = EditText(this)
-            e.hint = "이름 (예: 여행, 시험)"
-            val container = FrameLayout(this)
-            container.setPadding(dp(20), dp(8), dp(20), 0)
-            container.addView(e, FrameLayout.LayoutParams(-1, -2))
-            AlertDialog.Builder(this)
-                .setTitle("D-day 이름")
-                .setView(container)
-                .setPositiveButton("저장") { _, _ ->
-                    val t = e.text.toString().trim()
-                    if (t.isNotEmpty()) {
-                        Extra.ddaySet(this, yy, mm, dd, t)
-                        WidgetProvider.refresh(this)
-                        show(cur)
-                    } else {
-                        Toast.makeText(this, "D-day 이름을 입력해 주세요", Toast.LENGTH_SHORT).show()
+                for (cd in p[3].split(",")) {
+                    val off = cd.toIntOrNull()
+                    if (off != null) {
+                        Scheduler.cancel(this, y, m, d, h, mi, off)
                     }
                 }
-                .setNegativeButton("취소", null)
-                .show()
-        }
-    }
-
-    internal fun clearAllDdays() {
-        getSharedPreferences("dayflow_dday", Context.MODE_PRIVATE).edit().clear().apply()
-        WidgetProvider.refresh(this)
-        show(cur)
-    }
-
-    internal fun pickBirth() {
-        showScrollDateDialog("생일 선택 (위아래로 스크롤)", 1990, 1, 1) { yy, mm, dd ->
-            Fortune.setBirth(this, yy, mm, dd)
-            WidgetProvider.refresh(this)
-            show(cur)
-        }
-    }
-
-    internal fun show(i: Int) {
-        cur = i
-        if (i != 0) {
-            nestedDay = null
-            nestedSection = null
-            nestedSubAction = null
-        }
-        pages.removeAllViews()
-        val v: View = when (i) {
-            0 -> buildHome()
-            1 -> MemoView.build(this)
-            2 -> MusicView.build(this)
-            else -> buildHome()
-        }
-        pages.addView(v, FrameLayout.LayoutParams(-1, -1))
-        if (::navBox.isInitialized) updateNav()
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        val crashPrefs = getSharedPreferences("crash", MODE_PRIVATE)
-        val crash = crashPrefs.getString("msg", null)
-        if (crash != null) {
-            crashPrefs.edit().clear().apply()
-            val tv = TextView(this)
-            tv.text = crash
-            tv.setPadding(40, 100, 40, 40)
-            setContentView(tv)
-            return
-        }
-        Thread.setDefaultUncaughtExceptionHandler { _, e ->
-            val st = e.stackTrace.take(8).joinToString("\n")
-            getSharedPreferences("crash", MODE_PRIVATE).edit()
-                .putString("msg", e.toString() + "\n" + st).apply()
-            android.os.Process.killProcess(android.os.Process.myPid())
-        }
-
-        autoRestoreIfNeeded()
-
-        // 아직 열리지 않은 타임캡슐의 도착 알림을 예약 (재설치·복구 후에도 다시 살아나요)
-        Capsule.rescheduleAll(this)
-
-        Fortune.load(this)
-
-        if (Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), REQ_NOTIFICATION)
-        }
-
-        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-
-        resetToday()
-
-        pages = FrameLayout(this)
-
-        // 하단 탭 (목업: 짙은 올리브색 둥근 막대)
-        navBox = LinearLayout(this)
-        navBox.orientation = LinearLayout.HORIZONTAL
-        navBox.gravity = Gravity.CENTER
-        navBox.background = softGradient(30, pal().navTop, pal().navBot, pal().navEdge)
-        navBox.elevation = dp(8).toFloat()
-        navBox.setPadding(dp(6), dp(6), dp(6), dp(6))
-
-        val outer = LinearLayout(this)
-        outer.orientation = LinearLayout.VERTICAL
-        outer.background = pageBackground()
-        outerRoot = outer
-        appliedTheme = themeIndex()
-        outer.addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
-        val nlp = LinearLayout.LayoutParams(-1, -2)
-        nlp.setMargins(dp(10), dp(4), dp(10), dp(10))
-        outer.addView(navBox, nlp)
-        installInsets(outer)
-        setContentView(outer)
-
-        ready = true
-        show(0)
-        if (needRestorePrompt) {
-            needRestorePrompt = false
-            promptRestore()
-        }
-        WidgetProvider.refresh(this)
-        Weather.refresh(this) {
-            runOnUiThread {
-                if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
             }
+
+            cur.removeAt(idx)
+            Scheduler.saveEvents(this, y, m, d, cur)
         }
-    }
 
-    // 날짜 아래 작은 점: 빨강=일정·알림, 초록=메모
-    internal fun dotRow(event: Boolean, memo: Boolean): View {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER
-
-        val colors = ArrayList<String>()
-        if (event) colors.add("#E53935")
-        if (memo) colors.add("#6F8A3A")
-
-        for (c in colors) {
-            val dot = View(this)
-            val g = GradientDrawable()
-            g.shape = GradientDrawable.OVAL
-            g.setColor(Color.parseColor(c))
-            dot.background = g
-            val lp = LinearLayout.LayoutParams(dp(6), dp(6))
-            lp.setMargins(dp(1), 0, dp(1), 0)
-            row.addView(dot, lp)
-        }
-        return row
-    }
-
-    // 목업의 '● 생일', '● 크리스마스', '● 오늘' 표시
-    internal fun cellTag(text: String, color: String, dotColor: String): View {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER
-
-        val dot = View(this)
-        val g = GradientDrawable()
-        g.shape = GradientDrawable.OVAL
-        g.setColor(Color.parseColor(dotColor))
-        dot.background = g
-        val dlp = LinearLayout.LayoutParams(dp(6), dp(6))
-        dlp.setMargins(0, 0, dp(2), 0)
-        row.addView(dot, dlp)
-
-        val tv = label(text, 8.5f, false)
-        tv.setTextColor(Color.parseColor(color))
-        tv.maxLines = 1
-        tv.ellipsize = TextUtils.TruncateAt.END
-        tv.maxWidth = dp(44)
-        row.addView(tv)
-        return row
-    }
-
-    internal fun gridLine(): GradientDrawable {
-        val g = GradientDrawable()
-        g.setColor(Color.TRANSPARENT)
-        g.setStroke(1, Color.parseColor("#E2D8B6"))
-        return g
-    }
-
-    internal fun drawMonth() {
-        if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
-        monthTitle.text = year.toString() + "년 " + month + "월"
-        gridBox.removeAllViews()
-
-        val first = Calendar.getInstance()
-        first.set(year, month - 1, 1, 12, 0, 0)
-        val startOffset = first.get(Calendar.DAY_OF_WEEK) - 1
-        val daysInMonth = first.getActualMaximum(Calendar.DAY_OF_MONTH)
-
-        val today = Calendar.getInstance()
-        val ty = today.get(Calendar.YEAR)
-        val tm = today.get(Calendar.MONTH) + 1
-        val td = today.get(Calendar.DAY_OF_MONTH)
-
-        // 타임캡슐이 있는 날짜 (한 번만 읽어요)
-        val capsuleKeys = Capsule.dateKeys(this)
-
-        todayBtn.visibility = if (year == ty && month == tm) View.INVISIBLE else View.VISIBLE
-
-        var day = 1 - startOffset
-        while (day <= daysInMonth) {
-            val weekRow = LinearLayout(this)
-            weekRow.orientation = LinearLayout.HORIZONTAL
-            for (col in 0..6) {
-                val inMonth = day in 1..daysInMonth
-                // 이번 달이 아닌 칸은 앞뒤 달 날짜를 연하게 보여줌
-                val dt: Triple<Int, Int, Int> = if (inMonth) {
-                    Triple(year, month, day)
-                } else if (day < 1) {
-                    shiftDay(year, month, 1, day - 1)
-                } else {
-                    shiftDay(year, month, daysInMonth, day - daysInMonth)
-                }
-                val cy = dt.first
-                val cm = dt.second
-                val cd = dt.third
-
-                val cell = LinearLayout(this)
-                cell.orientation = LinearLayout.VERTICAL
-                cell.gravity = Gravity.CENTER
-                cell.background = gridLine()
-
-                val isToday = cy == ty && cm == tm && cd == td
-                val holiday = if (inMonth) CalData.holidayOf(cy, cm, cd) else null
-
-                var numColor = "#2B2A1C"
-                if (col == 0 || holiday != null) {
-                    numColor = "#B71C1C"
-                } else if (col == 6) {
-                    numColor = "#2F6B2F"
-                }
-                if (!inMonth) numColor = "#ADA891"
-                if (isToday) numColor = "#F7F1D2"
-
-                val numView = serif(cd.toString(), 20f, true, numColor)
-                numView.gravity = Gravity.CENTER
-                val mood = if (inMonth) getMood(cy, cm, cd) else 0
-                if (mood in 1..5) {
-                    val numRow = LinearLayout(this)
-                    numRow.orientation = LinearLayout.HORIZONTAL
-                    numRow.gravity = Gravity.CENTER
-                    numRow.addView(numView)
-                    val moodView = label(moodEmojis[mood - 1], 10f, false)
-                    moodView.setPadding(dp(1), 0, 0, 0)
-                    numRow.addView(moodView)
-                    cell.addView(numRow)
-                } else {
-                    cell.addView(numView)
-                }
-
-                val tagText: String? = if (inMonth) {
-                    holiday ?: Extra.ddayGet(this, cy, cm, cd)
-                } else {
-                    null
-                }
-
-                if (isToday) {
-                    cell.addView(cellTag("오늘", "#F7F1D2", "#FFF3B0"))
-                    cell.background = InsetDrawable(
-                        goldBorder(softGradient(12, pal().dark1, pal().dark2, null), 12, 2f, 2800L),
-                        dp(3)
-                    )
-                } else if (tagText != null) {
-                    cell.addView(cellTag(tagText, "#3B3A1C", "#FB8C00"))
-                } else if (inMonth) {
-                    val hasEvent = Scheduler.loadEvents(this, cy, cm, cd).isNotEmpty()
-                    val hasMemo = Scheduler.getMemo(this, cy, cm, cd).isNotBlank()
-                    if (hasEvent || hasMemo) {
-                        cell.addView(dotRow(hasEvent, hasMemo))
-                    }
-                }
-
-                // 날짜별 날씨 (예: ☀️12°)
-                if (inMonth) {
-                    val wl = Weather.label(this, cy, cm, cd)
-                    if (wl.isNotEmpty()) {
-                        val wcolor = if (isToday) "#F7F1D2" else "#5A5C34"
-                        cell.addView(cellText(wl, 9f, wcolor, false))
-                    }
-                }
-
-                // 쇼핑 품목 🛒, 타임캡슐 💌 표시
-                if (inMonth) {
-                    val hasShop = ShopLinks.count(this, cy, cm, cd) > 0
-                    val hasCapsule = (cy * 10000 + cm * 100 + cd) in capsuleKeys
-                    if (hasShop || hasCapsule) {
-                        val mark = TextView(this)
-                        mark.text = (if (hasShop) "🛒" else "") + (if (hasCapsule) "💌" else "")
-                        mark.textSize = 8f
-                        mark.gravity = Gravity.CENTER
-                        cell.addView(mark)
-                    }
-                }
-
-                cell.setOnClickListener {
-                    openNestedDay(cy, cm, cd, null, null)
-                }
-
-                // 날짜를 길게 누르면 그날 쇼핑 창
-                cell.setOnLongClickListener {
-                    ShopLinks.onChanged = { drawMonth() }
-                    ShopLinks.show(this, cy, cm, cd)
-                    true
-                }
-
-                weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(74), 1f))
-                day += 1
-            }
-            gridBox.addView(weekRow)
-        }
-        fillReport()
+        // 지운 뒤에는 강조 번호가 어긋나지 않게 초기화
+        highlightIdx = -1
+        showEvents()
     }
 }
