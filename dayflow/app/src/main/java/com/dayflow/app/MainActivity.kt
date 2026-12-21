@@ -592,9 +592,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     internal fun pickedRingtoneUri(data: Intent): Uri? {
         return data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    }    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         keepNested = true
 
@@ -776,20 +774,24 @@ class MainActivity : Activity() {
         col.orientation = LinearLayout.VERTICAL
         col.gravity = Gravity.CENTER_HORIZONTAL
         col.setPadding(0, dp(34), 0, 0)
-        val t1 = serif("DAYFLOW", 40f, true, "#FFE9A6")
-        t1.setShadowLayer(8f, 0f, 2f, Color.parseColor("#99000000"))
+
+        // 제목 틀 크기: 세로는 약 2/3, 가로는 약 80%로 줄임
+        val t1 = serif("DAYFLOW", 28f, true, "#FFE9A6")
+        t1.setShadowLayer(6f, 0f, 2f, Color.parseColor("#99000000"))
         t1.letterSpacing = 0.05f
+        t1.includeFontPadding = false
         t1.gravity = Gravity.CENTER
-        val t2 = serif("Live the Day, Flow the Life", 14f, false, "#F6EFD0")
+        val t2 = serif("Live the Day, Flow the Life", 10.5f, false, "#F6EFD0")
         t2.typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-        t2.setShadowLayer(6f, 0f, 1f, Color.parseColor("#99000000"))
+        t2.setShadowLayer(5f, 0f, 1f, Color.parseColor("#99000000"))
+        t2.includeFontPadding = false
         t2.gravity = Gravity.CENTER
         // 제목 틀: 버튼처럼 금빛이 테두리를 따라 계속 움직임
         val plate = LinearLayout(this)
         plate.orientation = LinearLayout.VERTICAL
         plate.gravity = Gravity.CENTER_HORIZONTAL
-        plate.setPadding(dp(24), dp(8), dp(24), dp(10))
-        plate.background = goldBorder(round("#B3202414", 22), 22, 3.5f, 3600L, true)
+        plate.setPadding(dp(18), dp(4), dp(18), dp(5))
+        plate.background = goldBorder(round("#B3202414", 16), 16, 3f, 3600L, true)
         plate.addView(t1)
         plate.addView(t2)
         col.addView(plate, LinearLayout.LayoutParams(-2, -2))
