@@ -1405,7 +1405,8 @@ class MainActivity : Activity() {
         lp.setMargins(dp(12), dp(-6), dp(12), dp(12))
         root.addView(cal, lp)
 
-        addCard(root, weatherCard(), 12)
+                addCard(root, weatherCard(), 12)
+        addCard(root, timeMachineCard(), 12)
         addCard(root, fortuneHeroCard(), 12)
         addCard(root, reportCard(), 12)
         addCard(root, todayFocusCard(), 12)
