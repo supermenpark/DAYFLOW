@@ -1,3 +1,4 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -11,7 +12,6 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <!-- 알람 기능용 추가 권한 -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -19,8 +19,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@mipmap/dayflow_logo"
+        android:roundIcon="@mipmap/dayflow_logo"
         android:label="DAYFLOW"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
@@ -64,7 +64,6 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
-        <!-- 알람 기능용 추가 -->
         <receiver
             android:name=".RingReceiver"
             android:exported="false" />
