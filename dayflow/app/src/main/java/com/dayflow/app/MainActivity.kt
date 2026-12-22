@@ -1,3 +1,4 @@
+
 package com.dayflow.app
 
 import android.app.Activity
@@ -847,7 +848,8 @@ class MainActivity : Activity() {
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
-        data: Intent?    ) {
+        data: Intent?
+    ) {
         super.onActivityResult(requestCode, resultCode, data)
         keepNested = true
 
@@ -1042,30 +1044,60 @@ class MainActivity : Activity() {
                 AlarmRinger.stopAll(this)
             }
             .show()
-    }    internal fun startVoice() {
+    }
+
+    internal fun startVoice() {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "예: 1분 후 약속 알람 울려줘")
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "예: 1분 후 약속 알람 울려줘"
+            )
         }
+
         try {
             startActivityForResult(i, REQ_VOICE)
         } catch (_: Exception) {
-            Toast.makeText(this, "이 폰에서 음성 인식을 쓸 수 없어요", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "이 폰에서 음성 인식을 쓸 수 없어요",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
     internal fun pickRingtone() {
         val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "알람음 선택")
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmRinger.uri(this@MainActivity))
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_TYPE,
+                RingtoneManager.TYPE_ALARM
+            )
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_TITLE,
+                "알람음 선택"
+            )
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,
+                false
+            )
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                AlarmRinger.uri(this@MainActivity)
+            )
         }
+
         try {
             startActivityForResult(i, REQ_RINGTONE)
         } catch (_: Exception) {
-            Toast.makeText(this, "알람음 선택 화면을 열 수 없어요", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "알람음 선택 화면을 열 수 없어요",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -1079,7 +1111,11 @@ class MainActivity : Activity() {
             "한 걸음이면 충분해요.",
             "당신의 하루를 응원해요."
         )
-        return quotes[(Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, quotes.lastIndex)]
+
+        return quotes[
+            (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1)
+                .coerceIn(0, quotes.lastIndex)
+        ]
     }
 
     internal fun buildHeader(): View {
@@ -1118,36 +1154,83 @@ class MainActivity : Activity() {
         }
 
         val t1 = serif("DAYFLOW", 40f, true, "#FFE9A6").apply {
-            setShadowLayer(8f, 0f, 2f, Color.parseColor("#99000000"))
+            setShadowLayer(
+                8f,
+                0f,
+                2f,
+                Color.parseColor("#99000000")
+            )
             letterSpacing = 0.05f
             gravity = Gravity.CENTER
         }
 
-        val t2 = serif("Live the Day, Flow the Life", 14f, false, "#F6EFD0").apply {
-            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            setShadowLayer(6f, 0f, 1f, Color.parseColor("#99000000"))
+        val t2 = serif(
+            "Live the Day, Flow the Life",
+            14f,
+            false,
+            "#F6EFD0"
+        ).apply {
+            typeface = Typeface.create(
+                Typeface.SERIF,
+                Typeface.ITALIC
+            )
+            setShadowLayer(
+                6f,
+                0f,
+                1f,
+                Color.parseColor("#99000000")
+            )
             gravity = Gravity.CENTER
         }
 
         val plate = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(8), dp(24), dp(10))
-            background = goldBorder(round("#B3202414", 22), 22, 3.5f, 3600L, true)
+            setPadding(
+                dp(24),
+                dp(8),
+                dp(24),
+                dp(10)
+            )
+            background = goldBorder(
+                round("#B3202414", 22),
+                22,
+                3.5f,
+                3600L,
+                true
+            )
             addView(t1)
             addView(t2)
         }
 
-        col.addView(plate, LinearLayout.LayoutParams(-2, -2))
-        box.addView(col, FrameLayout.LayoutParams(-1, -2))
+        col.addView(
+            plate,
+            LinearLayout.LayoutParams(-2, -2)
+        )
+
+        box.addView(
+            col,
+            FrameLayout.LayoutParams(-1, -2)
+        )
 
         box.addView(
             label("☰", 26f, true).apply {
                 setTextColor(Color.parseColor("#4A4A1E"))
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                setOnClickListener { showMainMenu() }
+                setPadding(
+                    dp(14),
+                    dp(8),
+                    dp(14),
+                    dp(8)
+                )
+                setOnClickListener {
+                    showMainMenu()
+                }
             },
-            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+            FrameLayout.LayoutParams(
+                -2,
+                -2,
+                Gravity.TOP or Gravity.START
+            ).apply {
                 topMargin = dp(34)
             }
         )
@@ -1155,7 +1238,12 @@ class MainActivity : Activity() {
         box.addView(
             label("⚙", 26f, true).apply {
                 setTextColor(Color.parseColor("#4A4A1E"))
-                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setPadding(
+                    dp(14),
+                    dp(8),
+                    dp(14),
+                    dp(8)
+                )
                 setOnClickListener {
                     val n = Calendar.getInstance()
                     openNestedDay(
@@ -1167,20 +1255,47 @@ class MainActivity : Activity() {
                     )
                 }
             },
-            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            FrameLayout.LayoutParams(
+                -2,
+                -2,
+                Gravity.TOP or Gravity.END
+            ).apply {
                 topMargin = dp(34)
             }
         )
 
         box.addView(
-            label("“" + quoteOfDay() + "”", 14f, false).apply {
+            label(
+                "“" + quoteOfDay() + "”",
+                14f,
+                false
+            ).apply {
                 setTextColor(Color.parseColor("#F6F0D2"))
-                setShadowLayer(2f, 0f, 1f, Color.parseColor("#66000000"))
+                setShadowLayer(
+                    2f,
+                    0f,
+                    1f,
+                    Color.parseColor("#66000000")
+                )
                 gravity = Gravity.CENTER
-                setPadding(dp(26), dp(10), dp(26), dp(10))
-                background = softGradient(22, pal().dark1, pal().dark2, pal().edge)
+                setPadding(
+                    dp(26),
+                    dp(10),
+                    dp(26),
+                    dp(10)
+                )
+                background = softGradient(
+                    22,
+                    pal().dark1,
+                    pal().dark2,
+                    pal().edge
+                )
             },
-            FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            FrameLayout.LayoutParams(
+                -2,
+                -2,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
                 bottomMargin = dp(22)
             }
         )
@@ -1188,34 +1303,164 @@ class MainActivity : Activity() {
         return box
     }
 
+    // DAYFLOW 고급 올리브·골드 세로 메뉴
     internal fun showMainMenu() {
         if (!isActivityAlive()) return
 
-        val items = arrayOf<CharSequence>(
-            "오늘로 이동",
-            "🔍 일정·메모 검색",
-            "🎨 테마 바꾸기",
-            "MY 설정"
+        val dialog = AlertDialog.Builder(this).create()
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(
+                dp(14),
+                dp(14),
+                dp(14),
+                dp(14)
+            )
+
+            background = goldBorder(
+                softGradient(
+                    24,
+                    pal().dark1,
+                    pal().dark2,
+                    pal().edge
+                ),
+                24,
+                3f,
+                3600L,
+                true
+            )
+
+            elevation = dp(12).toFloat()
+        }
+
+        val title = serif(
+            "DAYFLOW MENU",
+            17f,
+            true,
+            "#FFE9A6"
+        ).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.12f
+            setPadding(0, dp(4), 0, dp(12))
+            setShadowLayer(
+                4f,
+                0f,
+                1f,
+                Color.BLACK
+            )
+        }
+
+        panel.addView(
+            title,
+            LinearLayout.LayoutParams(-1, -2)
         )
 
-        AlertDialog.Builder(this)
-            .setItems(items) { _, which ->
-                val n = Calendar.getInstance()
-                val y = n.get(Calendar.YEAR)
-                val m = n.get(Calendar.MONTH) + 1
-                val d = n.get(Calendar.DAY_OF_MONTH)
+        val items = arrayOf(
+            "⌂   오늘로 이동",
+            "🔍   일정·메모 검색",
+            "🎨   테마 바꾸기",
+            "⚙   MY 설정"
+        )
 
-                when (which) {
-                    0 -> {
-                        resetToday()
-                        closeNestedDay()
+        for (index in items.indices) {
+            val item = label(
+                items[index],
+                16f,
+                true
+            ).apply {
+                gravity = Gravity.CENTER_VERTICAL
+
+                setTextColor(
+                    Color.parseColor("#48472D")
+                )
+
+                setPadding(
+                    dp(18),
+                    dp(13),
+                    dp(14),
+                    dp(13)
+                )
+
+                background = goldBorder(
+                    softGradient(
+                        15,
+                        "#FFF9E9",
+                        "#E9DDBB",
+                        "#C5A85A"
+                    ),
+                    15,
+                    1.2f,
+                    4800L
+                )
+
+                isClickable = true
+                isFocusable = true
+
+                setOnClickListener {
+                    dialog.dismiss()
+
+                    val n = Calendar.getInstance()
+                    val y = n.get(Calendar.YEAR)
+                    val m = n.get(Calendar.MONTH) + 1
+                    val d = n.get(Calendar.DAY_OF_MONTH)
+
+                    when (index) {
+                        0 -> {
+                            resetToday()
+                            closeNestedDay()
+                        }
+
+                        1 -> showSearchDialog()
+
+                        2 -> pickTheme()
+
+                        3 -> openNestedDay(
+                            y,
+                            m,
+                            d,
+                            "my",
+                            null
+                        )
                     }
-                    1 -> showSearchDialog()
-                    2 -> pickTheme()
-                    else -> openNestedDay(y, m, d, "my", null)
                 }
             }
-            .show()
+
+            val lp = LinearLayout.LayoutParams(
+                -1,
+                -2
+            ).apply {
+                setMargins(
+                    dp(2),
+                    dp(4),
+                    dp(2),
+                    dp(4)
+                )
+            }
+
+            panel.addView(item, lp)
+        }
+
+        dialog.setView(panel)
+        dialog.show()
+
+        dialog.window?.apply {
+            setBackgroundDrawableResource(
+                android.R.color.transparent
+            )
+
+            setLayout(
+                resources.displayMetrics.widthPixels - dp(40),
+                -2
+            )
+
+            addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            )
+
+            setDimAmount(0.55f)
+        }
     }
 
     // 하단 내비게이션: 크림색 바탕 + 금빛 테두리
@@ -1249,7 +1494,12 @@ class MainActivity : Activity() {
 
             if (idx == active) {
                 item.background = goldBorder(
-                    softGradient(24, pal().dark1, pal().dark2, null),
+                    softGradient(
+                        24,
+                        pal().dark1,
+                        pal().dark2,
+                        null
+                    ),
                     24,
                     2f,
                     2800L
@@ -1262,7 +1512,8 @@ class MainActivity : Activity() {
             val tx = label(names[idx], 11f, true)
             tx.setTextColor(
                 Color.parseColor(
-                    if (idx == active) "#F6F0D2" else "#3F4128"
+                    if (idx == active) "#F6F0D2"
+                    else "#3F4128"
                 )
             )
             tx.gravity = Gravity.CENTER
@@ -1275,13 +1526,20 @@ class MainActivity : Activity() {
                 onNavTap(idx)
             }
 
-            val lp = LinearLayout.LayoutParams(0, dp(56), 1f)
+            val lp = LinearLayout.LayoutParams(
+                0,
+                dp(56),
+                1f
+            )
             lp.setMargins(dp(2), 0, dp(2), 0)
             navBox.addView(item, lp)
         }
 
         navBox.visibility =
-            if (nestedDay != null && nestedSubAction == "memo_view") {
+            if (
+                nestedDay != null &&
+                nestedSubAction == "memo_view"
+            ) {
                 View.GONE
             } else {
                 View.VISIBLE
@@ -1306,8 +1564,12 @@ class MainActivity : Activity() {
     internal fun installInsets(outer: View) {
         outer.setOnApplyWindowInsetsListener { _, insets ->
             if (::navBox.isInitialized) {
-                val lp = navBox.layoutParams as LinearLayout.LayoutParams
-                lp.bottomMargin = dp(10) + insets.systemWindowInsetBottom
+                val lp =
+                    navBox.layoutParams as LinearLayout.LayoutParams
+
+                lp.bottomMargin =
+                    dp(10) + insets.systemWindowInsetBottom
+
                 navBox.layoutParams = lp
             }
             insets
@@ -1334,7 +1596,10 @@ class MainActivity : Activity() {
         show(0)
     }
 
-    override fun startActivity(intent: Intent?, options: Bundle?) {
+    override fun startActivity(
+        intent: Intent?,
+        options: Bundle?
+    ) {
         keepNested = true
 
         try {
@@ -1345,9 +1610,18 @@ class MainActivity : Activity() {
         }
     }
 
-    internal fun buildMemoEditor(y: Int, m: Int, d: Int): View {
+    internal fun buildMemoEditor(
+        y: Int,
+        m: Int,
+        d: Int
+    ): View {
         val c = card().apply {
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(
+                dp(14),
+                dp(12),
+                dp(14),
+                dp(12)
+            )
         }
 
         val titleRow = LinearLayout(this).apply {
@@ -1356,7 +1630,11 @@ class MainActivity : Activity() {
         }
 
         titleRow.addView(
-            label("✏️ ${y}년 ${m}월 ${d}일 메모", 14f, true).apply {
+            label(
+                "✏️ ${y}년 ${m}월 ${d}일 메모",
+                14f,
+                true
+            ).apply {
                 setTextColor(Color.parseColor("#555943"))
             },
             wrap()
@@ -1365,7 +1643,13 @@ class MainActivity : Activity() {
         titleRow.addView(
             label("날짜 변경", 12f, true).apply {
                 styleButton(this, 1, 12)
-                setPadding(dp(10), dp(5), dp(10), dp(5))
+                setPadding(
+                    dp(10),
+                    dp(5),
+                    dp(10),
+                    dp(5)
+                )
+
                 setOnClickListener {
                     showScrollDateDialog(
                         "메모 날짜 선택",
@@ -1382,7 +1666,9 @@ class MainActivity : Activity() {
 
         c.addView(titleRow)
 
-        if (Scheduler.getMemo(this, y, m, d).isNotBlank()) {
+        if (
+            Scheduler.getMemo(this, y, m, d).isNotBlank()
+        ) {
             c.addView(
                 label(
                     "이 날짜에 이미 메모가 있어요. 저장하면 아래에 이어서 붙어요.",
@@ -1403,7 +1689,12 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#222222"))
             setHintTextColor(Color.parseColor("#A7A092"))
             background = round("#F8F5ED", 12)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(
+                dp(12),
+                dp(10),
+                dp(12),
+                dp(10)
+            )
         }
 
         c.addView(
@@ -1464,7 +1755,11 @@ class MainActivity : Activity() {
         return c
     }
 
-    internal fun openDayEditor(y: Int, m: Int, d: Int) {
+    internal fun openDayEditor(
+        y: Int,
+        m: Int,
+        d: Int
+    ) {
         keepNested = true
 
         startActivity(
@@ -1593,13 +1888,27 @@ class MainActivity : Activity() {
                     val m = day.get(Calendar.MONTH) + 1
                     val d = day.get(Calendar.DAY_OF_MONTH)
 
-                    for (raw in Scheduler.loadEvents(appContext, y, m, d)) {
+                    for (
+                        raw in Scheduler.loadEvents(
+                            appContext,
+                            y,
+                            m,
+                            d
+                        )
+                    ) {
                         val timed = parseTimedEvent(raw) ?: continue
                         if (timed.done) continue
 
                         for (off in timed.alarmCodes) {
                             val t = Calendar.getInstance().apply {
-                                set(y, m - 1, d, timed.hour, timed.minute, 0)
+                                set(
+                                    y,
+                                    m - 1,
+                                    d,
+                                    timed.hour,
+                                    timed.minute,
+                                    0
+                                )
                                 add(Calendar.DAY_OF_MONTH, -off)
                             }
 
@@ -1632,9 +1941,10 @@ class MainActivity : Activity() {
         var info = "파일을 읽지 못했어요."
 
         runCatching {
-            val bytes = contentResolver.openInputStream(uri)?.use {
-                it.readBytes()
-            }
+            val bytes =
+                contentResolver.openInputStream(uri)?.use {
+                    it.readBytes()
+                }
 
             if (bytes != null) {
                 val isZip =
@@ -1653,10 +1963,16 @@ class MainActivity : Activity() {
         }
 
         val tv = TextView(this).apply {
-            text = "파일 이름: ${uri.lastPathSegment ?: "알 수 없음"}\n\n$info"
+            text =
+                "파일 이름: ${uri.lastPathSegment ?: "알 수 없음"}\n\n$info"
             textSize = 12f
             setTextIsSelectable(true)
-            setPadding(dp(18), dp(12), dp(18), dp(12))
+            setPadding(
+                dp(18),
+                dp(12),
+                dp(18),
+                dp(12)
+            )
         }
 
         AlertDialog.Builder(this)
@@ -1678,6 +1994,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         leftAt = System.currentTimeMillis()
+
         runCatching {
             DataMirror.saveIfReady(this)
         }
@@ -1690,14 +2007,19 @@ class MainActivity : Activity() {
                 nestedSubAction = null
                 show(0)
             }
+
             nestedSection != null -> {
                 nestedSection = null
                 show(0)
             }
+
             nestedDay != null -> closeNestedDay()
+
             else -> super.onBackPressed()
         }
-    }    internal fun buildEmbeddedScreen(
+    }
+
+    internal fun buildEmbeddedScreen(
         title: String,
         backLabel: String,
         extra: View?,
@@ -1749,14 +2071,22 @@ class MainActivity : Activity() {
             col.addView(
                 extra,
                 LinearLayout.LayoutParams(-1, -2).apply {
-                    setMargins(dp(12), 0, dp(12), dp(8))
+                    setMargins(
+                        dp(12),
+                        0,
+                        dp(12),
+                        dp(8)
+                    )
                 }
             )
         }
 
         col.addView(
             FrameLayout(this).apply {
-                addView(content(), FrameLayout.LayoutParams(-1, -1))
+                addView(
+                    content(),
+                    FrameLayout.LayoutParams(-1, -1)
+                )
             },
             LinearLayout.LayoutParams(-1, 0, 1f)
         )
@@ -1769,7 +2099,12 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#F6F0D2"))
             background = goldBorder(
-                softGradient(18, pal().dark1, pal().dark2, null),
+                softGradient(
+                    18,
+                    pal().dark1,
+                    pal().dark2,
+                    null
+                ),
                 18,
                 2f,
                 3600L
@@ -1836,18 +2171,33 @@ class MainActivity : Activity() {
         val cal = LinearLayout(this)
         cal.orientation = LinearLayout.VERTICAL
         cal.background = goldBorder(
-            softGradient(28, "#FCF8E8", "#E9E0BE", null),
+            softGradient(
+                28,
+                "#FCF8E8",
+                "#E9E0BE",
+                null
+            ),
             28,
             2.5f,
             6000L
         )
         cal.elevation = dp(6).toFloat()
-        cal.setPadding(dp(6), dp(4), dp(6), dp(12))
+        cal.setPadding(
+            dp(6),
+            dp(4),
+            dp(6),
+            dp(12)
+        )
 
         val head = LinearLayout(this)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
-        head.setPadding(dp(6), dp(10), dp(6), dp(10))
+        head.setPadding(
+            dp(6),
+            dp(10),
+            dp(6),
+            dp(10)
+        )
 
         val prev = circleButton("‹")
         head.addView(
@@ -1855,7 +2205,12 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(dp(36), dp(36))
         )
 
-        monthTitle = serif("", 23f, true, "#2B2A1C")
+        monthTitle = serif(
+            "",
+            23f,
+            true,
+            "#2B2A1C"
+        )
         monthTitle.gravity = Gravity.CENTER
         monthTitle.setOnClickListener {
             pickYearMonth()
@@ -1871,7 +2226,12 @@ class MainActivity : Activity() {
             1.8f,
             3200L
         )
-        todayBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
+        todayBtn.setPadding(
+            dp(10),
+            dp(5),
+            dp(10),
+            dp(5)
+        )
         todayBtn.setOnClickListener {
             goToday()
         }
@@ -1890,7 +2250,9 @@ class MainActivity : Activity() {
 
         val week = LinearLayout(this)
         week.orientation = LinearLayout.HORIZONTAL
-        week.setBackgroundColor(Color.parseColor("#EFE6C6"))
+        week.setBackgroundColor(
+            Color.parseColor("#EFE6C6")
+        )
 
         val dayNames = arrayOf(
             "일", "월", "화", "수", "목", "금", "토"
@@ -1901,7 +2263,12 @@ class MainActivity : Activity() {
             if (i == 0) color = "#C62828"
             if (i == 6) color = "#2E6B2E"
 
-            val w = serif(dayNames[i], 15f, true, color)
+            val w = serif(
+                dayNames[i],
+                15f,
+                true,
+                color
+            )
             w.gravity = Gravity.CENTER
             w.setPadding(0, dp(9), 0, dp(9))
             week.addView(w, wrap())
@@ -1936,7 +2303,12 @@ class MainActivity : Activity() {
         }
 
         val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.setMargins(dp(12), dp(-6), dp(12), dp(12))
+        lp.setMargins(
+            dp(12),
+            dp(-6),
+            dp(12),
+            dp(12)
+        )
         root.addView(cal, lp)
 
         // 홈 화면 카드
@@ -1971,7 +2343,10 @@ class MainActivity : Activity() {
         addCard(root, briefV, 20)
 
         val frame = FrameLayout(this)
-        frame.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        frame.addView(
+            sv,
+            FrameLayout.LayoutParams(-1, -1)
+        )
 
         val pill = scrollHintPill(sv, shortcuts)
 
@@ -2011,8 +2386,16 @@ class MainActivity : Activity() {
             }
 
             val container = FrameLayout(this).apply {
-                setPadding(dp(20), dp(8), dp(20), 0)
-                addView(e, FrameLayout.LayoutParams(-1, -2))
+                setPadding(
+                    dp(20),
+                    dp(8),
+                    dp(20),
+                    0
+                )
+                addView(
+                    e,
+                    FrameLayout.LayoutParams(-1, -2)
+                )
             }
 
             AlertDialog.Builder(this)
@@ -2081,7 +2464,10 @@ class MainActivity : Activity() {
             else -> buildHome()
         }
 
-        pages.addView(v, FrameLayout.LayoutParams(-1, -1))
+        pages.addView(
+            v,
+            FrameLayout.LayoutParams(-1, -1)
+        )
 
         if (::navBox.isInitialized) {
             updateNav()
@@ -2115,7 +2501,9 @@ class MainActivity : Activity() {
             Thread.getDefaultUncaughtExceptionHandler()
 
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
-            val st = e.stackTrace.take(8).joinToString("\n")
+            val st = e.stackTrace
+                .take(8)
+                .joinToString("\n")
 
             getSharedPreferences(
                 "crash",
@@ -2125,7 +2513,8 @@ class MainActivity : Activity() {
                 .apply()
 
             val isDebuggable =
-                (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                (applicationInfo.flags and
+                    ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
             if (isDebuggable) {
                 previousHandler?.uncaughtException(thread, e)
@@ -2141,7 +2530,9 @@ class MainActivity : Activity() {
 
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(
-                arrayOf("android.permission.POST_NOTIFICATIONS"),
+                arrayOf(
+                    "android.permission.POST_NOTIFICATIONS"
+                ),
                 REQ_NOTIFICATION
             )
         }
@@ -2164,7 +2555,12 @@ class MainActivity : Activity() {
                 pal().navEdge
             )
             elevation = dp(8).toFloat()
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(
+                dp(6),
+                dp(6),
+                dp(6),
+                dp(6)
+            )
         }
 
         val outer = LinearLayout(this).apply {
@@ -2238,7 +2634,10 @@ class MainActivity : Activity() {
                         setColor(Color.parseColor(c))
                     }
                 },
-                LinearLayout.LayoutParams(dp(6), dp(6)).apply {
+                LinearLayout.LayoutParams(
+                    dp(6),
+                    dp(6)
+                ).apply {
                     setMargins(dp(1), 0, dp(1), 0)
                 }
             )
@@ -2260,7 +2659,10 @@ class MainActivity : Activity() {
                     setColor(Color.parseColor(dotColor))
                 }
             },
-            LinearLayout.LayoutParams(dp(6), dp(6)).apply {
+            LinearLayout.LayoutParams(
+                dp(6),
+                dp(6)
+            ).apply {
                 setMargins(0, 0, dp(2), 0)
             }
         )
@@ -2285,7 +2687,10 @@ class MainActivity : Activity() {
         }
 
     internal fun drawMonth() {
-        if (!::gridBox.isInitialized || !::monthTitle.isInitialized) {
+        if (
+            !::gridBox.isInitialized ||
+            !::monthTitle.isInitialized
+        ) {
             return
         }
 
@@ -2309,8 +2714,11 @@ class MainActivity : Activity() {
         val td = today.get(Calendar.DAY_OF_MONTH)
 
         todayBtn.visibility =
-            if (year == ty && month == tm) View.INVISIBLE
-            else View.VISIBLE
+            if (year == ty && month == tm) {
+                View.INVISIBLE
+            } else {
+                View.VISIBLE
+            }
 
         var day = 1 - startOffset
 
@@ -2324,7 +2732,14 @@ class MainActivity : Activity() {
 
                 val dt = when {
                     inMonth -> Triple(year, month, day)
-                    day < 1 -> shiftDay(year, month, 1, day - 1)
+
+                    day < 1 -> shiftDay(
+                        year,
+                        month,
+                        1,
+                        day - 1
+                    )
+
                     else -> shiftDay(
                         year,
                         month,
@@ -2339,8 +2754,11 @@ class MainActivity : Activity() {
                     cy == ty && cm == tm && cd == td
 
                 val holiday =
-                    if (inMonth) CalData.holidayOf(cy, cm, cd)
-                    else null
+                    if (inMonth) {
+                        CalData.holidayOf(cy, cm, cd)
+                    } else {
+                        null
+                    }
 
                 val numColor = when {
                     isToday -> "#F7F1D2"
@@ -2383,7 +2801,12 @@ class MainActivity : Activity() {
                                     10f,
                                     false
                                 ).apply {
-                                    setPadding(dp(1), 0, 0, 0)
+                                    setPadding(
+                                        dp(1),
+                                        0,
+                                        0,
+                                        0
+                                    )
                                 }
                             )
                         }
@@ -2400,7 +2823,9 @@ class MainActivity : Activity() {
                             cm,
                             cd
                         )
-                    } else null
+                    } else {
+                        null
+                    }
 
                 when {
                     isToday -> {
@@ -2496,7 +2921,11 @@ class MainActivity : Activity() {
 
                 weekRow.addView(
                     cell,
-                    LinearLayout.LayoutParams(0, dp(68), 1f)
+                    LinearLayout.LayoutParams(
+                        0,
+                        dp(68),
+                        1f
+                    )
                 )
 
                 day += 1
