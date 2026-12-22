@@ -592,7 +592,9 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     internal fun pickedRingtoneUri(data: Intent): Uri? {
         return data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-    }    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         keepNested = true
 
@@ -989,81 +991,4 @@ class MainActivity : Activity() {
     }
 
     // 메모장 맨 위에 바로 글을 쓰는 입력칸
-    internal fun buildMemoEditor(y: Int, m: Int, d: Int): View {
-        val c = card()
-        c.setPadding(dp(14), dp(12), dp(14), dp(12))
-
-        val titleRow = LinearLayout(this)
-        titleRow.orientation = LinearLayout.HORIZONTAL
-        titleRow.gravity = Gravity.CENTER_VERTICAL
-
-        val dateLabel = label("✏️ ${y}년 ${m}월 ${d}일 메모", 14f, true)
-        dateLabel.setTextColor(Color.parseColor("#555943"))
-        titleRow.addView(dateLabel, wrap())
-
-        val dateBtn = label("날짜 변경", 12f, true)
-        styleButton(dateBtn, 1, 12)
-        dateBtn.setPadding(dp(10), dp(5), dp(10), dp(5))
-        dateBtn.setOnClickListener {
-            showScrollDateDialog("메모 날짜 선택", y, m, d) { yy, mm, dd ->
-                nestedDay = Triple(yy, mm, dd)
-                show(0)
-            }
-        }
-        titleRow.addView(dateBtn)
-        c.addView(titleRow)
-
-        val existing = Scheduler.getMemo(this, y, m, d)
-        if (existing.isNotBlank()) {
-            val note = label("이 날짜에 이미 메모가 있어요. 저장하면 아래에 이어서 붙어요.", 11.5f, false)
-            note.setTextColor(Color.parseColor("#8895A7"))
-            note.setPadding(0, dp(4), 0, 0)
-            c.addView(note)
-        }
-
-        val input = EditText(this)
-        input.hint = "여기에 바로 적어 보세요"
-        input.minLines = 5
-        input.gravity = Gravity.TOP or Gravity.START
-        input.textSize = 15f
-        input.setTextColor(Color.parseColor("#222222"))
-        input.setHintTextColor(Color.parseColor("#A7A092"))
-        input.background = round("#F8F5ED", 12)
-        input.setPadding(dp(12), dp(10), dp(12), dp(10))
-        val ilp = LinearLayout.LayoutParams(-1, -2)
-        ilp.topMargin = dp(8)
-        c.addView(input, ilp)
-
-        val save = label("저장", 14f, true)
-        save.gravity = Gravity.CENTER
-        styleButton(save, 0, 12)
-        save.setPadding(0, dp(10), 0, dp(10))
-        save.setOnClickListener {
-            val text = input.text.toString().trim()
-            if (text.isEmpty()) {
-                Toast.makeText(this, "내용을 입력해 주세요", Toast.LENGTH_SHORT).show()
-            } else {
-                val old = Scheduler.getMemo(this, y, m, d)
-                val merged = if (old.isBlank()) text else old.trimEnd() + "\n" + text
-                Scheduler.setMemo(this, y, m, d, merged)
-                Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
-                WidgetProvider.refresh(this)
-                show(0)
-            }
-        }
-        val slp = LinearLayout.LayoutParams(-1, -2)
-        slp.topMargin = dp(8)
-        c.addView(save, slp)
-
-        return c
-    }
-
-    // 날짜 상세 화면(DayActivity) 열기
-    internal fun openDayEditor(y: Int, m: Int, d: Int) {
-        val i = Intent(this, DayActivity::class.java)
-        i.putExtra("y", y)
-        i.putExtra("m", m)
-        i.putExtra("d", d)
-        keepNested = true
-        startActivity(i)
-    }
+    internal fun buildMemoEditor(y: Int, m: Int, d: Int): View
