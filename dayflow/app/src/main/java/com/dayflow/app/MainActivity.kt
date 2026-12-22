@@ -403,6 +403,8 @@ class MainActivity : Activity() {
         show(0)
     }
 
+    private fun isActivityAlive(): Boolean = !isFinishing && !isDestroyed
+
     internal fun showScrollDateDialog(
         title: String,
         initYear: Int,
@@ -410,6 +412,7 @@ class MainActivity : Activity() {
         initDay: Int,
         onPicked: (yy: Int, mm: Int, dd: Int) -> Unit
     ) {
+        if (!isActivityAlive()) return
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -419,19 +422,20 @@ class MainActivity : Activity() {
         val yearPicker = NumberPicker(this).apply {
             minValue = 1920
             maxValue = 2100
-            value = initYear
+            value = initYear.coerceIn(1920, 2100)
             wrapSelectorWheel = false
         }
         val monthPicker = NumberPicker(this).apply {
             minValue = 1
             maxValue = 12
-            value = initMonth
+            value = initMonth.coerceIn(1, 12)
             wrapSelectorWheel = true
         }
+        val maxInitDay = daysInMonthOf(yearPicker.value, monthPicker.value)
         val dayPicker = NumberPicker(this).apply {
             minValue = 1
-            maxValue = daysInMonthOf(initYear, initMonth)
-            value = initDay.coerceIn(1, daysInMonthOf(initYear, initMonth))
+            maxValue = maxInitDay
+            value = initDay.coerceIn(1, maxInitDay)
             wrapSelectorWheel = true
         }
 
@@ -464,6 +468,7 @@ class MainActivity : Activity() {
     }
 
     internal fun pickYearMonth() {
+        if (!isActivityAlive()) return
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -472,13 +477,13 @@ class MainActivity : Activity() {
         val yearPicker = NumberPicker(this).apply {
             minValue = 1970
             maxValue = 2100
-            value = year
+            value = year.coerceIn(1970, 2100)
             wrapSelectorWheel = false
         }
         val monthPicker = NumberPicker(this).apply {
             minValue = 1
             maxValue = 12
-            value = month
+            value = month.coerceIn(1, 12)
             wrapSelectorWheel = true
         }
         row.addView(yearPicker)
@@ -505,6 +510,7 @@ class MainActivity : Activity() {
     }
 
     internal fun quickAddEventForDay(y: Int, m: Int, d: Int) {
+        if (!isActivityAlive()) return
         val input = EditText(this).apply { hint = "${m}월 ${d}일 할 일 또는 메모 입력" }
         val container = FrameLayout(this).apply {
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -531,6 +537,7 @@ class MainActivity : Activity() {
     }
 
     internal fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
+        if (!isActivityAlive()) return
         val done = isDone(rawText)
         val toggleLabel = if (done) "미완료로 되돌리기" else "완료 표시하기"
         val items = arrayOf<CharSequence>(toggleLabel, "내일로 미루기", "삭제하기")
@@ -657,20 +664,24 @@ class MainActivity : Activity() {
             WidgetProvider.refresh(this)
             Weather.refresh(this) {
                 mainHandler.post {
-                    if (cur == 0 && !isFinishing && !isEmbeddedActive()) show(0)
+                    if (cur == 0 && isActivityAlive() && !isEmbeddedActive()) show(0)
                 }
             }
         }
     }
 
     override fun onDestroy() {
+        ringDialog?.dismiss()
+        ringDialog = null
+        lockDialog?.dismiss()
+        lockDialog = null
         ioExecutor.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
     internal fun showRingingDialog() {
-        if (ringDialog?.isShowing == true) return
+        if (!isActivityAlive() || ringDialog?.isShowing == true) return
         ringDialog = AlertDialog.Builder(this)
             .setTitle("⏰ 알람이 울리고 있어요")
             .setCancelable(false)
@@ -702,7 +713,11 @@ class MainActivity : Activity() {
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmRinger.uri(this@MainActivity))
         }
-        startActivityForResult(i, REQ_RINGTONE)
+        try {
+            startActivityForResult(i, REQ_RINGTONE)
+        } catch (_: Exception) {
+            Toast.makeText(this, "알람음 선택 화면을 열 수 없어요", Toast.LENGTH_SHORT).show()
+        }
     }
 
     internal fun quoteOfDay(): String {
@@ -802,6 +817,7 @@ class MainActivity : Activity() {
     }
 
     internal fun showMainMenu() {
+        if (!isActivityAlive()) return
         val items = arrayOf<CharSequence>("오늘로 이동", "🔍 일정·메모 검색", "🎨 테마 바꾸기", "MY 설정")
         AlertDialog.Builder(this)
             .setItems(items) { _, which ->
@@ -823,6 +839,7 @@ class MainActivity : Activity() {
     }
 
     internal fun updateNav() {
+        if (!::navBox.isInitialized) return
         navBox.removeAllViews()
         val state = nestedState
         val active = when (state?.section) {
@@ -875,9 +892,11 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     internal fun installInsets(outer: View) {
         outer.setOnApplyWindowInsetsListener { _, insets ->
-            val lp = navBox.layoutParams as LinearLayout.LayoutParams
-            lp.bottomMargin = dp(10) + insets.systemWindowInsetBottom
-            navBox.layoutParams = lp
+            if (::navBox.isInitialized) {
+                val lp = navBox.layoutParams as LinearLayout.LayoutParams
+                lp.bottomMargin = dp(10) + insets.systemWindowInsetBottom
+                navBox.layoutParams = lp
+            }
             insets
         }
     }
@@ -1003,6 +1022,7 @@ class MainActivity : Activity() {
     }
 
     internal fun promptRestore() {
+        if (!isActivityAlive()) return
         AlertDialog.Builder(this)
             .setTitle("이전 데이터 복구")
             .setMessage(
@@ -1048,6 +1068,7 @@ class MainActivity : Activity() {
 
     internal fun rescheduleAlarmsAfterRestore() {
         val appContext = applicationContext
+        if (ioExecutor.isShutdown) return
         ioExecutor.execute {
             runCatching {
                 val now = System.currentTimeMillis()
@@ -1081,6 +1102,7 @@ class MainActivity : Activity() {
     }
 
     internal fun showBackupDiagnosis(uri: Uri) {
+        if (!isActivityAlive()) return
         var info = "파일을 읽지 못했어요."
         runCatching {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -1236,4 +1258,109 @@ class MainActivity : Activity() {
             setPadding(dp(6), dp(10), dp(6), dp(10))
         }
         val prev = circleButton("‹")
-        head.addView(prev, LinearLayout.LayoutParams
+        head.addView(prev, LinearLayout.LayoutParams(dp(36), dp(36)))
+
+        monthTitle = serif("", 23f, true, "#2B2A1C").apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { pickYearMonth() }
+        }
+        head.addView(monthTitle, wrap())
+
+        todayBtn = label("오늘", 12f, true).apply {
+            gravity = Gravity.CENTER
+            styleButton(this, 0, 12)
+            background = goldBorder(engraved(0, 12), 12, 1.8f, 3200L)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener { goToday() }
+        }
+        head.addView(todayBtn, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(8), 0) })
+
+        val next = circleButton("›")
+        head.addView(next, LinearLayout.LayoutParams(dp(36), dp(36)))
+        cal.addView(head)
+
+        val week = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#EFE6C6"))
+        }
+        val dayNames = arrayOf("일", "월", "화", "수", "목", "금", "토")
+        for (i in 0..6) {
+            val color = when (i) {
+                0 -> "#C62828"
+                6 -> "#2E6B2E"
+                else -> "#3A3920"
+            }
+            week.addView(serif(dayNames[i], 15f, true, color).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(9), 0, dp(9))
+            }, wrap())
+        }
+        cal.addView(week)
+
+        gridBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cal.addView(gridBox)
+
+        prev.setOnClickListener {
+            if (--month < 1) {
+                month = 12
+                year -= 1
+            }
+            drawMonth()
+        }
+        next.setOnClickListener {
+            if (++month > 12) {
+                month = 1
+                year += 1
+            }
+            drawMonth()
+        }
+
+        root.addView(cal, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(12), dp(-6), dp(12), dp(12))
+        })
+
+        addCard(root, weatherCard(), 12)
+        addCard(root, fortuneHeroCard(), 12)
+        addCard(root, reportCard(), 12)
+        addCard(root, todayFocusCard(), 12)
+        addCard(root, upcomingCard(), 12)
+        addCard(root, briefCard(), 20)
+
+        drawMonth()
+        return sv
+    }
+
+    internal fun addDday() {
+        if (!isActivityAlive()) return
+        val n = Calendar.getInstance()
+        showScrollDateDialog(
+            "D-day 날짜 선택",
+            n.get(Calendar.YEAR),
+            n.get(Calendar.MONTH) + 1,
+            n.get(Calendar.DAY_OF_MONTH)
+        ) { yy, mm, dd ->
+            val e = EditText(this).apply { hint = "이름 (예: 여행, 시험)" }
+            val container = FrameLayout(this).apply {
+                setPadding(dp(20), dp(8), dp(20), 0)
+                addView(e, FrameLayout.LayoutParams(-1, -2))
+            }
+            AlertDialog.Builder(this)
+                .setTitle("D-day 이름")
+                .setView(container)
+                .setPositiveButton("저장") { _, _ ->
+                    val t = e.text.toString().trim()
+                    if (t.isNotEmpty()) {
+                        Extra.ddaySet(this, yy, mm, dd, t)
+                        WidgetProvider.refresh(this)
+                        show(cur)
+                    } else {
+                        Toast.makeText(this, "D-day 이름을 입력해 주세요", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
+    }
+
+    internal fun clearAllDdays() {
+        getSharedPreferences("dayflow_dd
