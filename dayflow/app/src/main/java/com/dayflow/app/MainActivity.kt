@@ -847,9 +847,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
-        data: Intent?
-```kotlin
-    ) {
+        data: Intent?    ) {
         super.onActivityResult(requestCode, resultCode, data)
         keepNested = true
 
@@ -1699,9 +1697,7 @@ class MainActivity : Activity() {
             nestedDay != null -> closeNestedDay()
             else -> super.onBackPressed()
         }
-    }    }
-
-    internal fun buildEmbeddedScreen(
+    }    internal fun buildEmbeddedScreen(
         title: String,
         backLabel: String,
         extra: View?,
