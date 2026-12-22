@@ -848,6 +848,7 @@ class MainActivity : Activity() {
         requestCode: Int,
         resultCode: Int,
         data: Intent?
+```kotlin
     ) {
         super.onActivityResult(requestCode, resultCode, data)
         keepNested = true
@@ -1698,7 +1699,7 @@ class MainActivity : Activity() {
             nestedDay != null -> closeNestedDay()
             else -> super.onBackPressed()
         }
-    }
+    }    }
 
     internal fun buildEmbeddedScreen(
         title: String,
@@ -1777,7 +1778,9 @@ class MainActivity : Activity() {
                 2f,
                 3600L
             )
-        }    internal fun buildHome(): View {
+        }
+
+    internal fun buildHome(): View {
         val currentNested = nestedDay
 
         if (currentNested != null) {
