@@ -22,8 +22,8 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="DAYFLOW"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
-
+        
+        android:theme="@style/DayflowTheme">
         <activity
             android:name=".MainActivity"
             android:exported="true">
