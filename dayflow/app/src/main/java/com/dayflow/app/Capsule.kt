@@ -218,27 +218,40 @@ object Capsule {
         dlg.show()
     }
 
-    // ───────── 목록 · 상세 ─────────
+    // ───────── 목록 · 상세 (금빛 카드 버튼) ─────────
 
     fun list(a: MainActivity) {
         val all = loadAll(a).sortedBy { it.key }
-        val rows = mutableListOf<CharSequence>("➕ 새 타임캡슐 쓰기")
-        all.forEach {
-            rows.add(
-                when {
-                    it.opened -> "📖 ${it.dateLabel} (열어 봄)"
-                    it.key <= todayKey() -> "💌 ${it.dateLabel} (도착)"
-                    else -> "🔒 ${it.dateLabel} (열림 예정)"
+
+        val items = ArrayList<LuxItem>()
+        items.add(LuxItem(0, "✍️", "새 타임캡슐 쓰기", "미래의 나에게 편지를 봉인해요", 0))
+
+        if (all.isNotEmpty()) {
+            items.add(LuxItem(-1, "", "", "", 0, "내 타임캡슐 ${all.size}통"))
+            all.forEachIndexed { i, cap ->
+                val icon: String
+                val sub: String
+                if (cap.opened) {
+                    icon = "📖"
+                    sub = "열어 봤어요"
+                } else if (cap.key <= todayKey()) {
+                    icon = "💌"
+                    sub = "도착했어요 · 눌러서 열기"
+                } else {
+                    icon = "🔒"
+                    sub = "열림 예정"
                 }
-            )
-        }
-        AlertDialog.Builder(a)
-            .setTitle("💌 타임캡슐")
-            .setItems(rows.toTypedArray()) { _, which ->
-                if (which == 0) write(a) { list(a) } else detail(a, all[which - 1])
+                items.add(LuxItem(10 + i, icon, cap.dateLabel, sub, i % 3))
             }
-            .setNegativeButton("닫기", null)
-            .show()
+        }
+
+        a.showLuxMenu("💌 타임캡슐", items) { id ->
+            if (id == 0) {
+                write(a) { list(a) }
+            } else if (id >= 10 && id - 10 < all.size) {
+                detail(a, all[id - 10])
+            }
+        }
     }
 
     private fun detail(a: MainActivity, item: Item) {
