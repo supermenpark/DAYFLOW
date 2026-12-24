@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- 앱 전체 테마: 기존과 같고, 팝업(AlertDialog)만 금빛 스타일 -->
+    <style name="DayflowTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:alertDialogTheme">@style/DayflowAlertDialog</item>
+    </style>
+
+    <style name="DayflowAlertDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dayflow_dialog_bg</item>
+        <item name="android:colorAccent">#8A6A1E</item>
+        <item name="android:textColorPrimary">#3F4128</item>
+        <item name="android:textColorSecondary">#6F6A52</item>
+        <item name="android:textColorAlertDialogListItem">#3F4128</item>
+    </style>
+
+</resources>
