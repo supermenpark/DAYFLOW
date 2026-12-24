@@ -173,9 +173,9 @@ object Capsule {
                         Toast.makeText(a, "내용을 입력해 주세요", Toast.LENGTH_SHORT).show()
                     } else {
                         val item = Item(System.currentTimeMillis(), yy, mm, dd, t, todayLabel(), false)
-                        val list = loadAll(a)
-                        list.add(item)
-                        saveAll(a, list)
+                        val all = loadAll(a)
+                        all.add(item)
+                        saveAll(a, all)
                         scheduleAlert(a, item)
                         Toast.makeText(
                             a,
@@ -228,7 +228,8 @@ object Capsule {
 
         if (all.isNotEmpty()) {
             items.add(LuxItem(-1, "", "", "", 0, "내 타임캡슐 ${all.size}통"))
-            all.forEachIndexed { i, cap ->
+            for (i in all.indices) {
+                val cap = all[i]
                 val icon: String
                 val sub: String
                 if (cap.opened) {
@@ -250,6 +251,7 @@ object Capsule {
                 write(a) { list(a) }
             } else if (id >= 10 && id - 10 < all.size) {
                 detail(a, all[id - 10])
+            } else {
             }
         }
     }
