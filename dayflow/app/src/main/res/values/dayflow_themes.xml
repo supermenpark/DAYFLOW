@@ -10,8 +10,6 @@
         <item name="android:windowBackground">@drawable/dayflow_dialog_bg</item>
         <item name="android:colorAccent">#8A6A1E</item>
         <item name="android:textColorPrimary">#3F4128</item>
-        <item name="android:textColorSecondary">#6F6A52</item>
-        <item name="android:textColorAlertDialogListItem">#3F4128</item>
     </style>
 
 </resources>
