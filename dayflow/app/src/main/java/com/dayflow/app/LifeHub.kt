@@ -203,10 +203,10 @@ internal fun MainActivity.showLifeHub() {
     )
 
     AlertDialog.Builder(this)
-        .setTitle("DAYFLOW 라이프 허브")
-        .setView(scroll)
-        .setPositiveButton("닫기", null)
-        .show()
+    .setTitle("성장 기록")
+    .setView(root)
+    .setPositiveButton("닫기", null)
+    .showLuxPopup()
 }
 
 internal fun MainActivity.showLifeHabits() {
