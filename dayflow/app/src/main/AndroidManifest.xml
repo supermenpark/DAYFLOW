@@ -19,11 +19,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_dayflow"
+        android:roundIcon="@mipmap/ic_dayflow"
         android:label="DAYFLOW"
-        
         android:theme="@style/DayflowTheme">
+
         <activity
             android:name=".MainActivity"
             android:exported="true">
