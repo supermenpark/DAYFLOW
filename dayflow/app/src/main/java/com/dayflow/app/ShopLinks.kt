@@ -228,35 +228,53 @@ object ShopLinks {
         arrivalDialog(a, p.y, p.m, p.d, index, false)
     }
 
-    // ───────── 목록 화면 ─────────
+    // ───────── 목록 화면 (금빛 카드 버튼) ─────────
 
     fun show(a: MainActivity, y: Int, m: Int, d: Int) {
         val list = load(a, y, m, d)
-        val rows = mutableListOf<CharSequence>()
-        rows.add("➕ 품목 추가")
-        rows.add("🔍 쿠팡에서 찾기")
-        rows.add("🔍 네이버쇼핑에서 찾기")
-        rows.add("📦 산 물건 도착 알림 추가")
-        rows.add("⏰ 도착 알림 시간 (${timeLabel(alertHour(a), alertMin(a))})")
-        list.forEach {
-            val price = if (it.price > 0) "  ·  " + money(it.price) else ""
-            val arrive = if (it.done && it.ay > 0) "  ·  📦 ${it.am}/${it.ad} 도착" else ""
-            rows.add((if (it.done) "✓ " else "") + it.name + price + arrive)
-        }
-        AlertDialog.Builder(a)
-            .setTitle("🛒 ${m}월 ${d}일 쇼핑")
-            .setItems(rows.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> addDialog(a, y, m, d)
-                    1 -> searchDialog(a, y, m, d, true)
-                    2 -> searchDialog(a, y, m, d, false)
-                    3 -> purchasedDialog(a, y, m, d)
-                    4 -> timeDialog(a) { show(a, y, m, d) }
-                    else -> itemDialog(a, y, m, d, which - 5)
-                }
+
+        val items = ArrayList<LuxItem>()
+        items.add(LuxItem(0, "➕", "품목 추가", "이름·링크·목표 금액을 저장해요", 0))
+        items.add(LuxItem(1, "🔍", "쿠팡에서 찾기", "쿠팡 검색 화면으로 이동해요", 1))
+        items.add(LuxItem(2, "🔍", "네이버쇼핑에서 찾기", "네이버쇼핑 검색 화면으로 이동해요", 2))
+        items.add(LuxItem(3, "📦", "산 물건 도착 알림 추가", "도착일에 알림이 와요", 0))
+        items.add(
+            LuxItem(
+                4, "⏰", "도착 알림 시간",
+                timeLabel(alertHour(a), alertMin(a)) + "에 알려드려요", 1
+            )
+        )
+
+        if (list.isNotEmpty()) {
+            items.add(LuxItem(-1, "", "", "", 0, "내 품목 ${list.size}개"))
+            list.forEachIndexed { i, item ->
+                val parts = ArrayList<String>()
+                if (item.price > 0) parts.add(money(item.price))
+                if (item.done && item.ay > 0) parts.add("📦 ${item.am}/${item.ad} 도착")
+                if (!item.done) parts.add("눌러서 열기·구매 표시")
+
+                items.add(
+                    LuxItem(
+                        10 + i,
+                        if (item.done) "✓" else "🛍",
+                        item.name,
+                        parts.joinToString("  ·  "),
+                        i % 3
+                    )
+                )
             }
-            .setNegativeButton("닫기", null)
-            .show()
+        }
+
+        a.showLuxMenu("🛒 ${m}월 ${d}일 쇼핑", items) { id ->
+            when {
+                id == 0 -> addDialog(a, y, m, d)
+                id == 1 -> searchDialog(a, y, m, d, true)
+                id == 2 -> searchDialog(a, y, m, d, false)
+                id == 3 -> purchasedDialog(a, y, m, d)
+                id == 4 -> timeDialog(a) { show(a, y, m, d) }
+                id >= 10 -> itemDialog(a, y, m, d, id - 10)
+            }
+        }
     }
 
     private fun field(a: MainActivity, hint: String, number: Boolean): EditText {
@@ -340,52 +358,44 @@ object ShopLinks {
             .show()
     }
 
+    // 품목을 눌렀을 때 (금빛 카드 버튼)
     private fun itemDialog(a: MainActivity, y: Int, m: Int, d: Int, index: Int) {
         val list = load(a, y, m, d)
         if (index !in list.indices) return
         val item = list[index]
 
-        val open = "앱·웹으로 열기"
-        val buy = "📦 구매했어요 · 도착일 알림"
-        val change = "📦 도착일 바꾸기"
-        val undo = "구매 전으로 되돌리기"
-        val del = "삭제하기"
-
-        val labels = mutableListOf<CharSequence>(open)
+        val items = ArrayList<LuxItem>()
+        items.add(LuxItem(0, "🔗", "앱·웹으로 열기", "쇼핑 화면으로 이동해요", 0))
         if (!item.done) {
-            labels.add(buy)
+            items.add(LuxItem(1, "📦", "구매했어요 · 도착일 알림", "도착일에 알려드려요", 1))
         } else {
-            labels.add(change)
-            labels.add(undo)
+            items.add(LuxItem(1, "📅", "도착일 바꾸기", "알림 날짜를 다시 골라요", 1))
+            items.add(LuxItem(2, "↩️", "구매 전으로 되돌리기", "도착 알림도 함께 지워요", 2))
         }
-        labels.add(del)
+        items.add(LuxItem(3, "🗑", "삭제하기", "품목과 도착 알림을 지워요", 2))
 
-        AlertDialog.Builder(a)
-            .setTitle(item.name)
-            .setItems(labels.toTypedArray()) { _, which ->
-                when (labels[which].toString()) {
-                    open -> openUrl(a, item.url, item.name, y, m, d)
-                    buy, change -> arrivalDialog(a, y, m, d, index, true)
-                    undo -> {
-                        removeArrivalEvent(a, item)
-                        list[index] = Item(item.name, item.url, item.price, false)
-                        save(a, y, m, d, list)
-                        WidgetProvider.refresh(a)
-                        Toast.makeText(a, "구매 전으로 되돌렸어요", Toast.LENGTH_SHORT).show()
-                        show(a, y, m, d)
-                    }
-                    else -> {
-                        removeArrivalEvent(a, item)
-                        list.removeAt(index)
-                        save(a, y, m, d, list)
-                        WidgetProvider.refresh(a)
-                        Toast.makeText(a, "삭제했어요", Toast.LENGTH_SHORT).show()
-                        show(a, y, m, d)
-                    }
+        a.showLuxMenu(item.name, items, onClose = { show(a, y, m, d) }) { id ->
+            when (id) {
+                0 -> openUrl(a, item.url, item.name, y, m, d)
+                1 -> arrivalDialog(a, y, m, d, index, true)
+                2 -> {
+                    removeArrivalEvent(a, item)
+                    list[index] = Item(item.name, item.url, item.price, false)
+                    save(a, y, m, d, list)
+                    WidgetProvider.refresh(a)
+                    Toast.makeText(a, "구매 전으로 되돌렸어요", Toast.LENGTH_SHORT).show()
+                    show(a, y, m, d)
+                }
+                else -> {
+                    removeArrivalEvent(a, item)
+                    list.removeAt(index)
+                    save(a, y, m, d, list)
+                    WidgetProvider.refresh(a)
+                    Toast.makeText(a, "삭제했어요", Toast.LENGTH_SHORT).show()
+                    show(a, y, m, d)
                 }
             }
-            .setNegativeButton("닫기") { _, _ -> show(a, y, m, d) }
-            .show()
+        }
     }
 
     // ───────── 도착일 고르기 → 일정 + 알림 자동 등록 ─────────
@@ -402,42 +412,42 @@ object ShopLinks {
         if (index !in list.indices) return
         val item = list[index]
 
-        val labels = arrayOf<CharSequence>(
-            "오늘 도착 (당일배송)",
-            "내일 도착",
-            "모레 도착",
-            "3일 뒤 도착",
-            "날짜 직접 선택"
+        val items = listOf(
+            LuxItem(0, "🚚", "오늘 도착", "당일배송이에요", 0),
+            LuxItem(1, "📅", "내일 도착", "", 1),
+            LuxItem(2, "📅", "모레 도착", "", 2),
+            LuxItem(3, "📅", "3일 뒤 도착", "", 0),
+            LuxItem(4, "🗓", "날짜 직접 선택", "달력처럼 돌려서 골라요", 1)
         )
 
-        AlertDialog.Builder(a)
-            .setTitle("📦 ${item.name} 도착일")
-            .setItems(labels) { _, which ->
-                if (which == 4) {
-                    val n = Calendar.getInstance()
-                    n.add(Calendar.DAY_OF_MONTH, 2)
-                    a.showScrollDateDialog(
-                        "도착 예정일",
-                        n.get(Calendar.YEAR),
-                        n.get(Calendar.MONTH) + 1,
-                        n.get(Calendar.DAY_OF_MONTH)
-                    ) { yy, mm, dd ->
-                        applyArrival(a, y, m, d, index, yy, mm, dd, reopen)
-                    }
-                } else {
-                    val c = Calendar.getInstance()
-                    c.add(Calendar.DAY_OF_MONTH, which)
-                    applyArrival(
-                        a, y, m, d, index,
-                        c.get(Calendar.YEAR),
-                        c.get(Calendar.MONTH) + 1,
-                        c.get(Calendar.DAY_OF_MONTH),
-                        reopen
-                    )
+        val onClose: () -> Unit = {
+            if (reopen) show(a, y, m, d)
+        }
+
+        a.showLuxMenu("📦 ${item.name} 도착일", items, onClose = onClose) { id ->
+            if (id == 4) {
+                val n = Calendar.getInstance()
+                n.add(Calendar.DAY_OF_MONTH, 2)
+                a.showScrollDateDialog(
+                    "도착 예정일",
+                    n.get(Calendar.YEAR),
+                    n.get(Calendar.MONTH) + 1,
+                    n.get(Calendar.DAY_OF_MONTH)
+                ) { yy, mm, dd ->
+                    applyArrival(a, y, m, d, index, yy, mm, dd, reopen)
                 }
+            } else {
+                val c = Calendar.getInstance()
+                c.add(Calendar.DAY_OF_MONTH, id)
+                applyArrival(
+                    a, y, m, d, index,
+                    c.get(Calendar.YEAR),
+                    c.get(Calendar.MONTH) + 1,
+                    c.get(Calendar.DAY_OF_MONTH),
+                    reopen
+                )
             }
-            .setNegativeButton("취소") { _, _ -> if (reopen) show(a, y, m, d) }
-            .show()
+        }
     }
 
     private fun applyArrival(
