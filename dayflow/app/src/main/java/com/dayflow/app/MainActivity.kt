@@ -553,38 +553,47 @@ class MainActivity : Activity() {
             .show()
     }
 
-    internal fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
+        internal fun handleEventTap(y: Int, m: Int, d: Int, index: Int, rawText: String) {
         val done = isDone(rawText)
-        val toggleLabel = if (done) "미완료로 되돌리기" else "완료 표시하기"
-        val items = arrayOf<CharSequence>(toggleLabel, "내일로 미루기", "삭제하기")
 
-        AlertDialog.Builder(this)
-            .setTitle(eventText(rawText))
-            .setItems(items) { _, which ->
-                val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
-                if (index in list.indices) {
-                    if (which == 0) {
-                        list[index] = if (done) undone(rawText) else markDone(rawText)
-                        Scheduler.saveEvents(this, y, m, d, list)
-                        Toast.makeText(
-                            this,
-                            if (done) "완료 해제했어요" else "완료 처리했어요",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else if (which == 1) {
-                        if (moveEvent(y, m, d, index, 1)) {
-                            Toast.makeText(this, "내일로 미뤘어요", Toast.LENGTH_SHORT).show()
-                        }
-                    } else if (which == 2) {
-                        cancelAlarmsOf(y, m, d, list[index])
-                        list.removeAt(index)
-                        Scheduler.saveEvents(this, y, m, d, list)
-                        Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
+        val items = listOf(
+            LuxItem(
+                0,
+                if (done) "↩️" else "✅",
+                if (done) "미완료로 되돌리기" else "완료 표시하기",
+                "",
+                0
+            ),
+            LuxItem(1, "⏭", "내일로 미루기", "알림도 내일로 옮겨요", 1),
+            LuxItem(2, "🗑", "삭제하기", "알림도 함께 취소돼요", 2)
+        )
+
+        showLuxMenu(eventText(rawText), items) { which ->
+            val list = Scheduler.loadEvents(this, y, m, d).toMutableList()
+            if (index in list.indices) {
+                if (which == 0) {
+                    list[index] = if (done) undone(rawText) else markDone(rawText)
+                    Scheduler.saveEvents(this, y, m, d, list)
+                    Toast.makeText(
+                        this,
+                        if (done) "완료 해제했어요" else "완료 처리했어요",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else if (which == 1) {
+                    if (moveEvent(y, m, d, index, 1)) {
+                        Toast.makeText(this, "내일로 미뤘어요", Toast.LENGTH_SHORT).show()
                     }
-                    WidgetProvider.refresh(this)
-                    show(0)
+                } else if (which == 2) {
+                    cancelAlarmsOf(y, m, d, list[index])
+                    list.removeAt(index)
+                    Scheduler.saveEvents(this, y, m, d, list)
+                    Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
                 }
+                WidgetProvider.refresh(this)
+                show(0)
             }
+        }
+    }
             .setNegativeButton("닫기", null)
             .show()
     }
