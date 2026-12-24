@@ -40,21 +40,22 @@ internal fun MainActivity.showLuxMenu(
         val h = item.header
         if (h != null) {
             box.addView(luxSectionTitle(h))
-            continue
+        } else {
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.topMargin = dp(8)
+
+            // 아이콘이 없으면 작은 점을 붙여서, 한글 제목이 아이콘으로 잘못 나뉘지 않게 해요
+            val text = if (item.icon.isEmpty()) "• " + item.title else item.icon + " " + item.title
+
+            box.addView(
+                nestedActionButton(text, item.sub, item.tint) {
+                    picked = true
+                    dlg?.dismiss()
+                    onPick(item.id)
+                },
+                lp
+            )
         }
-
-        val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.topMargin = dp(8)
-
-        val text = if (item.icon.isEmpty()) item.title else item.icon + " " + item.title
-        box.addView(
-            nestedActionButton(text, item.sub, item.tint) {
-                picked = true
-                dlg?.dismiss()
-                onPick(item.id)
-            },
-            lp
-        )
     }
 
     val close = label(closeLabel, 14f, true)
@@ -72,7 +73,10 @@ internal fun MainActivity.showLuxMenu(
     val dialog = AlertDialog.Builder(this).setView(scroll).create()
     dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     dialog.setOnDismissListener {
-        if (!picked) onClose?.invoke()
+        if (!picked) {
+            val cb = onClose
+            if (cb != null) cb()
+        }
     }
     dlg = dialog
     dialog.show()
