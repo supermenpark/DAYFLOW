@@ -120,27 +120,27 @@ object ShopLinks {
     }
 
     private fun timeDialog(a: MainActivity, onDone: () -> Unit) {
-        val hp = NumberPicker(a).apply {
-            minValue = 0
-            maxValue = 23
-            value = alertHour(a)
-            wrapSelectorWheel = true
-            setFormatter { String.format(Locale.KOREA, "%02d시", it) }
-        }
-        val mp = NumberPicker(a).apply {
-            minValue = 0
-            maxValue = 59
-            value = alertMin(a)
-            wrapSelectorWheel = true
-            setFormatter { String.format(Locale.KOREA, "%02d분", it) }
-        }
-        val row = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(a.dp(16), a.dp(12), a.dp(16), a.dp(4))
-            addView(hp, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(mp, LinearLayout.LayoutParams(0, -2, 1f))
-        }
+        val hp = NumberPicker(a)
+        hp.minValue = 0
+        hp.maxValue = 23
+        hp.value = alertHour(a)
+        hp.wrapSelectorWheel = true
+        hp.setFormatter { String.format(Locale.KOREA, "%02d시", it) }
+
+        val mp = NumberPicker(a)
+        mp.minValue = 0
+        mp.maxValue = 59
+        mp.value = alertMin(a)
+        mp.wrapSelectorWheel = true
+        mp.setFormatter { String.format(Locale.KOREA, "%02d분", it) }
+
+        val row = LinearLayout(a)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(a.dp(16), a.dp(12), a.dp(16), a.dp(4))
+        row.addView(hp, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(mp, LinearLayout.LayoutParams(0, -2, 1f))
+
         AlertDialog.Builder(a)
             .setTitle("도착 알림 시간")
             .setView(row)
@@ -247,7 +247,8 @@ object ShopLinks {
 
         if (list.isNotEmpty()) {
             items.add(LuxItem(-1, "", "", "", 0, "내 품목 ${list.size}개"))
-            list.forEachIndexed { i, item ->
+            for (i in list.indices) {
+                val item = list[i]
                 val parts = ArrayList<String>()
                 if (item.price > 0) parts.add(money(item.price))
                 if (item.done && item.ay > 0) parts.add("📦 ${item.am}/${item.ad} 도착")
@@ -273,6 +274,8 @@ object ShopLinks {
                 id == 3 -> purchasedDialog(a, y, m, d)
                 id == 4 -> timeDialog(a) { show(a, y, m, d) }
                 id >= 10 -> itemDialog(a, y, m, d, id - 10)
+                else -> {
+                }
             }
         }
     }
@@ -374,26 +377,27 @@ object ShopLinks {
         }
         items.add(LuxItem(3, "🗑", "삭제하기", "품목과 도착 알림을 지워요", 2))
 
-        a.showLuxMenu(item.name, items, onClose = { show(a, y, m, d) }) { id ->
-            when (id) {
-                0 -> openUrl(a, item.url, item.name, y, m, d)
-                1 -> arrivalDialog(a, y, m, d, index, true)
-                2 -> {
-                    removeArrivalEvent(a, item)
-                    list[index] = Item(item.name, item.url, item.price, false)
-                    save(a, y, m, d, list)
-                    WidgetProvider.refresh(a)
-                    Toast.makeText(a, "구매 전으로 되돌렸어요", Toast.LENGTH_SHORT).show()
-                    show(a, y, m, d)
-                }
-                else -> {
-                    removeArrivalEvent(a, item)
-                    list.removeAt(index)
-                    save(a, y, m, d, list)
-                    WidgetProvider.refresh(a)
-                    Toast.makeText(a, "삭제했어요", Toast.LENGTH_SHORT).show()
-                    show(a, y, m, d)
-                }
+        val back: () -> Unit = { show(a, y, m, d) }
+
+        a.showLuxMenu(item.name, items, "닫기", back) { id ->
+            if (id == 0) {
+                openUrl(a, item.url, item.name, y, m, d)
+            } else if (id == 1) {
+                arrivalDialog(a, y, m, d, index, true)
+            } else if (id == 2) {
+                removeArrivalEvent(a, item)
+                list[index] = Item(item.name, item.url, item.price, false)
+                save(a, y, m, d, list)
+                WidgetProvider.refresh(a)
+                Toast.makeText(a, "구매 전으로 되돌렸어요", Toast.LENGTH_SHORT).show()
+                show(a, y, m, d)
+            } else {
+                removeArrivalEvent(a, item)
+                list.removeAt(index)
+                save(a, y, m, d, list)
+                WidgetProvider.refresh(a)
+                Toast.makeText(a, "삭제했어요", Toast.LENGTH_SHORT).show()
+                show(a, y, m, d)
             }
         }
     }
@@ -412,19 +416,18 @@ object ShopLinks {
         if (index !in list.indices) return
         val item = list[index]
 
-        val items = listOf(
-            LuxItem(0, "🚚", "오늘 도착", "당일배송이에요", 0),
-            LuxItem(1, "📅", "내일 도착", "", 1),
-            LuxItem(2, "📅", "모레 도착", "", 2),
-            LuxItem(3, "📅", "3일 뒤 도착", "", 0),
-            LuxItem(4, "🗓", "날짜 직접 선택", "달력처럼 돌려서 골라요", 1)
-        )
+        val items = ArrayList<LuxItem>()
+        items.add(LuxItem(0, "🚚", "오늘 도착", "당일배송이에요", 0))
+        items.add(LuxItem(1, "📅", "내일 도착", "", 1))
+        items.add(LuxItem(2, "📅", "모레 도착", "", 2))
+        items.add(LuxItem(3, "📅", "3일 뒤 도착", "", 0))
+        items.add(LuxItem(4, "🗓", "날짜 직접 선택", "달력처럼 돌려서 골라요", 1))
 
-        val onClose: () -> Unit = {
+        val onCloseBack: () -> Unit = {
             if (reopen) show(a, y, m, d)
         }
 
-        a.showLuxMenu("📦 ${item.name} 도착일", items, onClose = onClose) { id ->
+        a.showLuxMenu("📦 ${item.name} 도착일", items, "닫기", onCloseBack) { id ->
             if (id == 4) {
                 val n = Calendar.getInstance()
                 n.add(Calendar.DAY_OF_MONTH, 2)
