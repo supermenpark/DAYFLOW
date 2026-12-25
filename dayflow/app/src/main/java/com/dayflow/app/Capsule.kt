@@ -251,7 +251,6 @@ object Capsule {
                 write(a) { list(a) }
             } else if (id >= 10 && id - 10 < all.size) {
                 detail(a, all[id - 10])
-            } else {
             }
         }
     }
