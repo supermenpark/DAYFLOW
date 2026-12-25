@@ -379,7 +379,7 @@ object ShopLinks {
 
         val back: () -> Unit = { show(a, y, m, d) }
 
-        a.showLuxMenu(item.name, items, "닫기", back) { id ->
+        a.showLuxMenu("🛍 ${item.name}", items, "닫기", back) { id ->
             if (id == 0) {
                 openUrl(a, item.url, item.name, y, m, d)
             } else if (id == 1) {
