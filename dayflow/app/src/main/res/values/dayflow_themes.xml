@@ -1,18 +1,33 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- 팝업 배경: 크림색 (파일 없이 여기서 바로 정의해요) -->
-    <drawable name="dayflow_dialog_bg">#FFFBEF</drawable>
+    <!-- DAYFLOW 전체 테마 -->
+    <style name="DayflowTheme"
+        parent="@android:style/Theme.Material.Light.NoActionBar">
 
-    <!-- 앱 전체 테마: 기존과 같고, 팝업(AlertDialog)만 크림색·올리브·금빛 -->
-    <style name="DayflowTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:alertDialogTheme">@style/DayflowAlertDialog</item>
+        <item name="android:alertDialogTheme">
+            @style/DayflowAlertDialog
+        </item>
+
     </style>
 
-    <style name="DayflowAlertDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:windowBackground">@drawable/dayflow_dialog_bg</item>
+    <!-- 크림색 금빛 팝업 테마 -->
+    <style name="DayflowAlertDialog"
+        parent="@android:style/Theme.Material.Light.Dialog.Alert">
+
+        <!-- 별도 drawable 파일 없이 배경색 직접 지정 -->
+        <item name="android:windowBackground">#FFFBEF</item>
+
+        <!-- 금빛 강조색 -->
         <item name="android:colorAccent">#8A6A1E</item>
+
+        <!-- 올리브 글자색 -->
         <item name="android:textColorPrimary">#3F4128</item>
+
+        <!-- 보조 글자색 -->
+        <item name="android:textColorSecondary">#77704F</item>
+
     </style>
 
 </resources>
