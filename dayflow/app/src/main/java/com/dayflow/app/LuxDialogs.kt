@@ -4,8 +4,10 @@ import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 
 // 금빛 카드 버튼 목록 팝업의 한 칸 (header가 있으면 구분 제목이에요)
 internal class LuxItem(
@@ -17,7 +19,7 @@ internal class LuxItem(
     val header: String? = null
 )
 
-// ☰ 메뉴처럼 금빛 카드 버튼으로 된 목록 팝업
+// DAYFLOW 스타일 팝업: 금빛 머리 + 금빛 카드 버튼 목록
 // onPick: 고른 칸의 id / onClose: 아무것도 고르지 않고 닫았을 때
 internal fun MainActivity.showLuxMenu(
     title: String,
@@ -29,10 +31,54 @@ internal fun MainActivity.showLuxMenu(
     val box = LinearLayout(this)
     box.orientation = LinearLayout.VERTICAL
     box.background = luxBackground(22, 0)
-    box.setPadding(dp(14), dp(6), dp(14), dp(16))
+    box.setPadding(dp(14), dp(18), dp(14), dp(16))
 
-    box.addView(luxSectionTitle(title))
+    // ── 머리: 돌아가는 금빛 아이콘 + 제목 + 장식선 ──
+    val parts = splitIcon(title)
 
+    val head = LinearLayout(this)
+    head.orientation = LinearLayout.VERTICAL
+    head.gravity = Gravity.CENTER_HORIZONTAL
+
+    if (parts.first.isNotEmpty()) {
+        head.addView(
+            luxBadge(parts.first, 56, 0),
+            LinearLayout.LayoutParams(dp(56), dp(56))
+        )
+    }
+
+    val titleView = serif(parts.second, 19f, true, "#3F4128")
+    titleView.gravity = Gravity.CENTER
+    titleView.setPadding(0, dp(10), 0, dp(6))
+    head.addView(titleView)
+
+    fun hairline(): View {
+        val v = View(this)
+        v.setBackgroundColor(Color.parseColor("#DCC98F"))
+        return v
+    }
+
+    val ornament = LinearLayout(this)
+    ornament.orientation = LinearLayout.HORIZONTAL
+    ornament.gravity = Gravity.CENTER_VERTICAL
+    ornament.addView(hairline(), LinearLayout.LayoutParams(0, dp(1), 1f))
+
+    val diamond = TextView(this)
+    diamond.text = "◆"
+    diamond.textSize = 8f
+    diamond.setTextColor(Color.parseColor("#B08A3C"))
+    diamond.setPadding(dp(10), 0, dp(10), 0)
+    ornament.addView(diamond)
+
+    ornament.addView(hairline(), LinearLayout.LayoutParams(0, dp(1), 1f))
+
+    val olp = LinearLayout.LayoutParams(-1, -2)
+    olp.setMargins(dp(20), 0, dp(20), dp(4))
+    head.addView(ornament, olp)
+
+    box.addView(head, LinearLayout.LayoutParams(-1, -2))
+
+    // ── 목록 ──
     var dlg: AlertDialog? = null
     var picked = false
 
