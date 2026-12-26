@@ -4,3 +4,4 @@
     <background android:drawable="@drawable/ic_launcher_bg" />
     <foreground android:drawable="@mipmap/dayflow_logo1" />
 </adaptive-icon>
+
