@@ -594,9 +594,7 @@ class MainActivity : Activity() {
             }
         }
     }
-            .setNegativeButton("닫기", null)
-            .show()
-    }
+            
 
     @Suppress("DEPRECATION")
     internal fun pickedRingtoneUri(data: Intent): Uri? {
@@ -1808,6 +1806,6 @@ class MainActivity : Activity() {
             }
             gridBox.addView(weekRow)
         }
-        fillReport()
+        
     }
 }
