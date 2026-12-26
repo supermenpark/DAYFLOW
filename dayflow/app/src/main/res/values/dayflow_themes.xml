@@ -1,14 +1,11 @@
 
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
 
     <!-- DAYFLOW 앱 기본 테마 -->
     <style name="DayflowTheme"
         parent="@android:style/Theme.Material.Light.NoActionBar">
 
-        <item name="android:alertDialogTheme">
-            @style/DayflowAlertDialog
-        </item>
+        <item name="android:alertDialogTheme">@style/DayflowAlertDialog</item>
 
     </style>
 
