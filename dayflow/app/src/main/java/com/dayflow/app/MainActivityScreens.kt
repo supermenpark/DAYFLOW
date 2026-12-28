@@ -584,7 +584,8 @@ internal fun MainActivity.buildMyFrameContent(box: LinearLayout) {
         Pair("🎂 생일 · 날씨 지역", "info"),
         Pair("📌 D-day 관리", "dday"),
         Pair("💾 백업 · 홈 배너", "data"),
-        Pair("🎨 테마 · 🔒 잠금", "style")
+        Pair("🎨 테마", "style"),
+        Pair("🔒 앱 잠금", "lock")
     )
 
     menus.forEachIndexed { idx, pair ->
@@ -662,8 +663,13 @@ internal fun MainActivity.buildMyFrameContent(box: LinearLayout) {
             } else if (key == "style") {
                 addPanelItem(panel, "🎨 테마: ${themeSummary()}") { pickTheme() }
 
+            } else if (key == "lock") {
                 val lockText = if (lockEnabled()) "켜짐" else "꺼짐"
-                addPanelItem(panel, "🔒 앱 잠금(PIN): $lockText") { toggleLock() }
+                addPanelItem(panel, "🔒 앱 잠금: $lockText") { toggleLock() }
+                val fingerText = if (fingerAvailable()) "사용 가능" else "PIN만 사용"
+                addPanelItem(panel, "👆 지문 해제: $fingerText") {
+                    Toast.makeText(this, "지문은 휴대폰 설정에서 등록해요. 지문이 안 되면 PIN을 입력해요.", Toast.LENGTH_LONG).show()
+                }
             } else if (key == "data") {
                 addPanelItem(panel, "💾 백업 내보내기") {
                     if (!DataMirror.isReady(this)) {

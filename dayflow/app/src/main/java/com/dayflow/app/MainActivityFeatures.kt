@@ -4,6 +4,10 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
+import android.hardware.biometrics.BiometricPrompt
+import android.hardware.fingerprint.FingerprintManager
+import android.os.Build
+import android.os.CancellationSignal
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.InputFilter
@@ -502,16 +506,66 @@ internal fun MainActivity.askPin(title: String, onOk: (String) -> Unit) {
         .show()
 }
 
+// ───────── 지문 인식 (안드로이드 9 이상) ─────────
+
+@Suppress("DEPRECATION")
+internal fun MainActivity.fingerAvailable(): Boolean {
+    if (Build.VERSION.SDK_INT < 28) return false
+    return try {
+        val fm = getSystemService(Context.FINGERPRINT_SERVICE) as? FingerprintManager
+        fm != null && fm.isHardwareDetected && fm.hasEnrolledFingerprints()
+    } catch (_: Exception) {
+        false
+    }
+}
+
+// 지문 창을 띄움. 'PIN 입력'을 누르거나 취소하면 뒤의 PIN 창을 쓰면 돼요
+internal fun MainActivity.askFinger(title: String, onOk: () -> Unit) {
+    if (Build.VERSION.SDK_INT < 28 || !fingerAvailable()) return
+    try {
+        val prompt = BiometricPrompt.Builder(this)
+            .setTitle(title)
+            .setSubtitle("등록한 지문을 대 주세요")
+            .setNegativeButton("PIN 입력", mainExecutor) { _, _ -> }
+            .build()
+        prompt.authenticate(
+            CancellationSignal(),
+            mainExecutor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onOk()
+                }
+            }
+        )
+    } catch (_: Exception) {
+        Toast.makeText(this, "지문 인식을 쓸 수 없어 PIN을 입력해 주세요", Toast.LENGTH_SHORT).show()
+    }
+}
+
+internal fun MainActivity.disableLock() {
+    lockPrefs().edit().remove("pin_hash").apply()
+    Toast.makeText(this, "앱 잠금을 껐어요", Toast.LENGTH_SHORT).show()
+    show(0)
+}
+
 internal fun MainActivity.toggleLock() {
     if (lockEnabled()) {
-        askPin("잠금을 끄려면 현재 PIN 입력") { p ->
-            if (checkPin(p)) {
-                lockPrefs().edit().remove("pin_hash").apply()
-                Toast.makeText(this, "앱 잠금을 껐어요", Toast.LENGTH_SHORT).show()
-                show(0)
-            } else {
-                Toast.makeText(this, "PIN이 맞지 않아요", Toast.LENGTH_SHORT).show()
+        val e = pinEditText("PIN 입력")
+        val off = AlertDialog.Builder(this)
+            .setTitle("잠금을 끄려면 지문 또는 PIN")
+            .setView(pinContainer(e))
+            .setPositiveButton("확인") { _, _ ->
+                if (checkPin(e.text.toString())) {
+                    disableLock()
+                } else {
+                    Toast.makeText(this, "PIN이 맞지 않아요", Toast.LENGTH_SHORT).show()
+                }
             }
+            .setNegativeButton("취소", null)
+            .show()
+        askFinger("앱 잠금 끄기") {
+            off.dismiss()
+            disableLock()
         }
     } else {
         askPin("새 PIN (숫자 4~8자리)") { p1 ->
@@ -540,13 +594,23 @@ internal fun MainActivity.showLockDialog() {
     val input = pinEditText("PIN 입력")
     val dlg = AlertDialog.Builder(this)
         .setTitle("🔒 DAYFLOW 잠금")
-        .setMessage("PIN을 입력해 주세요")
+        .setMessage("지문 또는 PIN으로 열어 주세요")
         .setView(pinContainer(input))
         .setCancelable(false)
         .setPositiveButton("확인", null)
+        .setNeutralButton("👆 지문", null)
         .create()
     lockDialog = dlg
+    val open = {
+        unlocked = true
+        outerRoot?.visibility = View.VISIBLE
+        dlg.dismiss()
+    }
     dlg.setOnShowListener {
+        dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            askFinger("DAYFLOW 잠금 해제", open)
+        }
+        askFinger("DAYFLOW 잠금 해제", open)
         dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             if (checkPin(input.text.toString())) {
                 unlocked = true
