@@ -1,7 +1,7 @@
 package com.dayflow.app
 
 import android.app.Activity
-import android.app.AlertDialog
+import com.dayflow.app.LuxAlert as AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
