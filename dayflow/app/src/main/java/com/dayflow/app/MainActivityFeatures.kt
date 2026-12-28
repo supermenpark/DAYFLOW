@@ -1,54 +1,22 @@
 package com.dayflow.app
 
-import android.app.Activity
 import android.app.AlertDialog
-import android.content.ContentValues
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorFilter
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.SweepGradient
-import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.LayerDrawable
-import android.icu.util.ChineseCalendar
-import android.media.RingtoneManager
-import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.os.SystemClock
-import android.os.Environment
-import android.provider.MediaStore
-import android.speech.RecognizerIntent
 import android.text.InputFilter
 import android.text.InputType
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.NumberPicker
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
 import java.security.MessageDigest
 import java.util.Calendar
-import java.util.GregorianCalendar
-import java.util.Locale
 
 // ───────── 테마 · 기분 · 검색에서 함께 쓰는 값 ─────────
 
@@ -104,7 +72,7 @@ internal fun MainActivity.lockPrefs() = getSharedPreferences("dayflow_lock", Con
 
 // ───────── 테마 ─────────
 
-// 계절에 맞는 테마 (봄=벚꽃, 여름=포레스트, 가을=단풍, 12월=크리스마스, 1~2월=미드나잇)
+// 계절에 맞는 테마
 internal fun seasonThemeIndex(month: Int): Int {
     return when (month) {
         3, 4, 5 -> 3
@@ -168,7 +136,6 @@ internal fun MainActivity.pickTheme() {
     info.setPadding(0, 0, 0, dp(8))
     col.addView(info)
 
-    // 적용 방식: 직접 선택 / 낮·밤 자동 / 계절 자동
     val modeRow = LinearLayout(this)
     modeRow.orientation = LinearLayout.HORIZONTAL
     for (mi in 0..2) {
@@ -202,7 +169,6 @@ internal fun MainActivity.pickTheme() {
     hint.setPadding(dp(4), dp(8), 0, dp(4))
     col.addView(hint)
 
-    // 테마 목록 (색 견본 + 이름)
     for (i in PALS.indices) {
         val p = PALS[i]
         val row = LinearLayout(this)
@@ -332,7 +298,6 @@ internal fun MainActivity.currentStreak(): Int {
     val ty = c.get(Calendar.YEAR)
     val tm = c.get(Calendar.MONTH) + 1
     val td = c.get(Calendar.DAY_OF_MONTH)
-    // 오늘 아직 기록이 없으면 어제부터 이어서 셈
     if (!hasRecord(ty, tm, td)) c.add(Calendar.DAY_OF_MONTH, -1)
 
     var streak = 0
@@ -428,9 +393,8 @@ internal fun MainActivity.fillReport() {
         c.addView(bar, blp)
     }
 
-    val moodSum = moodCount[0] + moodCount[1] + moodCount[2] + moodCount[3] + moodCount[4]
     val moodLine = StringBuilder()
-    if (moodSum > 0) {
+    if (moodCount.sum() > 0) {
         moodLine.append("기분  ")
         for (i in 0..4) {
             if (moodCount[i] > 0) moodLine.append(moodEmojis[i]).append(moodCount[i]).append("  ")
@@ -455,10 +419,7 @@ internal fun MainActivity.fillReport() {
     c.addView(memoView)
 }
 
-// ───────── 날짜 메모 편집 · 공유 ─────────
-
-internal fun MainActivity.editMemoDialog(y: Int, m: Int, d: Int) {
-
+// ───────── 날짜 공유 ─────────
 
 internal fun MainActivity.shareDay(y: Int, m: Int, d: Int) {
     val sb = StringBuilder()
@@ -496,54 +457,6 @@ internal fun MainActivity.shareDay(y: Int, m: Int, d: Int) {
     } catch (_: Exception) {
         Toast.makeText(this, "공유할 앱을 찾을 수 없어요", Toast.LENGTH_SHORT).show()
     }
-}
-
-// ───────── 일정·메모 검색 ─────────
-
-internal fun MainActivity.showSearchDialog() {
-
-
-// 오늘 기준 앞뒤 1년 범위에서 일정과 메모를 찾음
-internal fun MainActivity.runSearch(q: String) {
-    val hits = ArrayList<SearchHit>()
-    val c = Calendar.getInstance()
-    c.add(Calendar.DAY_OF_MONTH, -365)
-
-    for (i in 0..730) {
-        val y = c.get(Calendar.YEAR)
-        val m = c.get(Calendar.MONTH) + 1
-        val d = c.get(Calendar.DAY_OF_MONTH)
-
-        for (raw in Scheduler.loadEvents(this, y, m, d)) {
-            val t = eventText(raw)
-            if (t.contains(q, true)) hits.add(SearchHit(y, m, d, "📌 $t"))
-        }
-        val memo = Scheduler.getMemo(this, y, m, d)
-        if (memo.isNotBlank() && memo.contains(q, true)) {
-            val line = memo.lines().firstOrNull { it.contains(q, true) } ?: memo
-            hits.add(SearchHit(y, m, d, "📝 " + line.trim().take(30)))
-        }
-        if (hits.size >= 60) break
-        c.add(Calendar.DAY_OF_MONTH, 1)
-    }
-
-    if (hits.isEmpty()) {
-        Toast.makeText(this, "'$q' 검색 결과가 없어요", Toast.LENGTH_SHORT).show()
-        return
-    }
-
-    val labels = Array<CharSequence>(hits.size) { i ->
-        val h = hits[i]
-        "${h.y}.${h.m}.${h.d}(${weekdayKo(h.y, h.m, h.d)})  ${h.text}"
-    }
-    AlertDialog.Builder(this)
-        .setTitle("검색 결과 ${hits.size}건")
-        .setItems(labels) { _, which ->
-            val h = hits[which]
-            openNestedDay(h.y, h.m, h.d, null, null)
-        }
-        .setNegativeButton("닫기", null)
-        .show()
 }
 
 // ───────── 앱 잠금 (PIN) ─────────
