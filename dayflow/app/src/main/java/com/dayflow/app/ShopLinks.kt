@@ -1,6 +1,7 @@
 package com.dayflow.app
 
 import android.app.AlertDialog
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,6 +11,7 @@ import android.view.Gravity
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.NumberPicker
+import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +25,7 @@ object ShopLinks {
     private const val PREF = "dayflow_shop"
     private const val KEY_H = "alert_h"
     private const val KEY_M = "alert_m"
+    private const val KEY_MALLS = "malls"
 
     // 저장·삭제할 때마다 호출돼요 (화면 표시를 새로 그리는 데 씀)
     var onChanged: (() -> Unit)? = null
@@ -39,6 +42,8 @@ object ShopLinks {
         val ev: String = ""
     )
 
+    class Mall(val name: String, val url: String)
+
     // 쇼핑앱을 열고 나간 기록 (돌아오면 "구매하셨나요?"를 물어요)
     private class Pending(
         val name: String,
@@ -54,6 +59,8 @@ object ShopLinks {
     private fun prefs(c: Context) = c.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
     private fun key(y: Int, m: Int, d: Int) = "$y-$m-$d"
+
+    private fun isKorean() = Locale.getDefault().language == "ko"
 
     // ───────── 저장 / 불러오기 ─────────
 
@@ -107,75 +114,75 @@ object ShopLinks {
     fun count(c: Context, y: Int, m: Int, d: Int): Int =
         load(c, y, m, d).count { !it.done }
 
-    // ───────── 도착 알림 시각 ─────────
+    // ───────── 자주 가는 쇼핑몰 ─────────
 
-    fun alertHour(c: Context): Int = prefs(c).getInt(KEY_H, 8)
-
-    fun alertMin(c: Context): Int = prefs(c).getInt(KEY_M, 30)
-
-    private fun timeLabel(h: Int, mi: Int): String {
-        val ap = if (h < 12) "오전" else "오후"
-        val hh = if (h % 12 == 0) 12 else h % 12
-        return String.format(Locale.KOREA, "%s %d:%02d", ap, hh, mi)
-    }
-
-    private fun timeDialog(a: MainActivity, onDone: () -> Unit) {
-        val hp = NumberPicker(a)
-        hp.minValue = 0
-        hp.maxValue = 23
-        hp.value = alertHour(a)
-        hp.wrapSelectorWheel = true
-        hp.setFormatter { String.format(Locale.KOREA, "%02d시", it) }
-
-        val mp = NumberPicker(a)
-        mp.minValue = 0
-        mp.maxValue = 59
-        mp.value = alertMin(a)
-        mp.wrapSelectorWheel = true
-        mp.setFormatter { String.format(Locale.KOREA, "%02d분", it) }
-
-        val row = LinearLayout(a)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER
-        row.setPadding(a.dp(16), a.dp(12), a.dp(16), a.dp(4))
-        row.addView(hp, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(mp, LinearLayout.LayoutParams(0, -2, 1f))
-
-        AlertDialog.Builder(a)
-            .setTitle("도착 알림 시간")
-            .setView(row)
-            .setPositiveButton("저장") { _, _ ->
-                prefs(a).edit()
-                    .putInt(KEY_H, hp.value)
-                    .putInt(KEY_M, mp.value)
-                    .apply()
-                Toast.makeText(
-                    a,
-                    "앞으로 ${timeLabel(hp.value, mp.value)}에 알려드릴게요",
-                    Toast.LENGTH_SHORT
-                ).show()
-                onDone()
+    private fun malls(c: Context): MutableList<Mall> {
+        val raw = prefs(c).getString(KEY_MALLS, null)
+        if (raw == null) {
+            // 처음에는 한국어 환경에서만 기본 쇼핑몰을 보여줘요
+            return if (isKorean()) {
+                mutableListOf(
+                    Mall("쿠팡", "https://www.coupang.com"),
+                    Mall("네이버쇼핑", "https://shopping.naver.com")
+                )
+            } else {
+                mutableListOf()
             }
-            .setNegativeButton("취소") { _, _ -> onDone() }
-            .show()
+        }
+        val out = mutableListOf<Mall>()
+        try {
+            val a = JSONArray(raw)
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                out.add(Mall(o.optString("n"), o.optString("u")))
+            }
+        } catch (_: Exception) {
+        }
+        return out
     }
 
-    // ───────── 주소 만들기 / 열기 ─────────
+    private fun saveMalls(c: Context, list: List<Mall>) {
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("n", it.name).put("u", it.url)) }
+        prefs(c).edit().putString(KEY_MALLS, a.toString()).apply()
+    }
 
-    private fun money(v: Long): String =
-        if (v > 0) NumberFormat.getInstance(Locale.KOREA).format(v) + "원" else ""
+    // ───────── 주소 다루기 ─────────
 
-    private fun searchUrl(coupang: Boolean, word: String): String {
+    // 공유받은 글이나 붙여넣은 글에서 주소만 골라내요
+    fun findUrl(text: String): String {
+        val t = text.trim()
+        val full = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(t)
+        if (full != null) return full.value
+        // http 없이 적은 주소 (예: shop.example.com/item)
+        val bare = Regex("^[\\w-]+(\\.[\\w-]+)+(/\\S*)?$")
+        return if (bare.matches(t)) "https://$t" else ""
+    }
+
+    private fun clipboardUrl(c: Context): String {
+        val cm = c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip ?: return ""
+        if (clip.itemCount == 0) return ""
+        return findUrl(clip.getItemAt(0).coerceToText(c).toString())
+    }
+
+    private fun searchUrl(word: String): String {
         val q = URLEncoder.encode(word, "UTF-8")
-        return if (coupang) {
-            "https://www.coupang.com/np/search?q=$q"
-        } else {
+        return if (isKorean()) {
             "https://search.shopping.naver.com/search/all?query=$q"
+        } else {
+            "https://www.google.com/search?tbm=shop&q=$q"
         }
     }
 
-    // 링크를 열면 설치된 쇼핑앱이 있으면 앱으로, 없으면 브라우저로 열림.
-    // 이름을 함께 주면, 쇼핑앱에 다녀온 뒤 "구매하셨나요?"를 물어요.
+    private fun money(v: Long): String {
+        if (v <= 0) return ""
+        val n = NumberFormat.getInstance().format(v)
+        return if (isKorean()) n + "원" else n
+    }
+
+    // 링크를 열면 지원하는 앱이 있으면 앱으로, 없으면 브라우저로 열림.
+    // 이름을 함께 주면, 다녀온 뒤 "구매하셨나요?"를 물어요.
     fun openUrl(
         a: MainActivity,
         url: String,
@@ -185,7 +192,7 @@ object ShopLinks {
         d: Int = 0
     ) {
         try {
-            val u = if (url.startsWith("http")) url else "https://$url"
+            val u = if (url.startsWith("http", true)) url else "https://$url"
             if (name.isNotEmpty()) {
                 pending = Pending(name, url, y, m, d, SystemClock.elapsedRealtime())
             }
@@ -202,7 +209,6 @@ object ShopLinks {
         pending = null
 
         val away = SystemClock.elapsedRealtime() - p.at
-        // 너무 빨리 돌아왔거나(열기 실패), 너무 오래됐으면 묻지 않아요
         if (away < 8000L || away > 6L * 60L * 60L * 1000L) return
         if (a.isFinishing || a.isDestroyed) return
 
@@ -228,20 +234,68 @@ object ShopLinks {
         arrivalDialog(a, p.y, p.m, p.d, index, false)
     }
 
+    // ───────── 도착 알림 시각 ─────────
+
+    fun alertHour(c: Context): Int = prefs(c).getInt(KEY_H, 8)
+
+    fun alertMin(c: Context): Int = prefs(c).getInt(KEY_M, 30)
+
+    private fun timeLabel(h: Int, mi: Int): String {
+        val ap = if (h < 12) "오전" else "오후"
+        val hh = if (h % 12 == 0) 12 else h % 12
+        return String.format(Locale.KOREA, "%s %d:%02d", ap, hh, mi)
+    }
+
+    private fun timeDialog(a: MainActivity, onDone: () -> Unit) {
+        val hp = NumberPicker(a)
+        hp.minValue = 0
+        hp.maxValue = 23
+        hp.value = alertHour(a)
+        hp.setFormatter { String.format(Locale.KOREA, "%02d시", it) }
+
+        val mp = NumberPicker(a)
+        mp.minValue = 0
+        mp.maxValue = 59
+        mp.value = alertMin(a)
+        mp.setFormatter { String.format(Locale.KOREA, "%02d분", it) }
+
+        val row = LinearLayout(a)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        row.setPadding(a.dp(16), a.dp(12), a.dp(16), a.dp(4))
+        row.addView(hp, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(mp, LinearLayout.LayoutParams(0, -2, 1f))
+
+        AlertDialog.Builder(a)
+            .setTitle("도착 알림 시간")
+            .setView(row)
+            .setPositiveButton("저장") { _, _ ->
+                prefs(a).edit().putInt(KEY_H, hp.value).putInt(KEY_M, mp.value).apply()
+                Toast.makeText(
+                    a,
+                    "앞으로 ${timeLabel(hp.value, mp.value)}에 알려드릴게요",
+                    Toast.LENGTH_SHORT
+                ).show()
+                onDone()
+            }
+            .setNegativeButton("취소") { _, _ -> onDone() }
+            .show()
+    }
+
     // ───────── 목록 화면 (금빛 카드 버튼) ─────────
 
     fun show(a: MainActivity, y: Int, m: Int, d: Int) {
         val list = load(a, y, m, d)
+        val mallList = malls(a)
 
         val items = ArrayList<LuxItem>()
-        items.add(LuxItem(0, "➕", "품목 추가", "이름·링크·목표 금액을 저장해요", 0))
-        items.add(LuxItem(1, "🔍", "쿠팡에서 찾기", "쿠팡 검색 화면으로 이동해요", 1))
-        items.add(LuxItem(2, "🔍", "네이버쇼핑에서 찾기", "네이버쇼핑 검색 화면으로 이동해요", 2))
-        items.add(LuxItem(3, "📦", "산 물건 도착 알림 추가", "도착일에 알림이 와요", 0))
+        items.add(LuxItem(0, "📋", "복사한 링크 붙여넣기", "상품 주소를 복사한 뒤 눌러요", 0))
+        items.add(LuxItem(1, "➕", "품목 직접 추가", "이름·링크·목표 금액을 저장해요", 1))
+        items.add(LuxItem(2, "📦", "산 물건 도착 알림 추가", "도착일에 알림이 와요", 2))
         items.add(
             LuxItem(
-                4, "⏰", "도착 알림 시간",
-                timeLabel(alertHour(a), alertMin(a)) + "에 알려드려요", 1
+                3, "⏰", "도착 알림 시간",
+                timeLabel(alertHour(a), alertMin(a)) + "에 알려드려요", 0
             )
         )
 
@@ -253,10 +307,9 @@ object ShopLinks {
                 if (item.price > 0) parts.add(money(item.price))
                 if (item.done && item.ay > 0) parts.add("📦 ${item.am}/${item.ad} 도착")
                 if (!item.done) parts.add("눌러서 열기·구매 표시")
-
                 items.add(
                     LuxItem(
-                        10 + i,
+                        1000 + i,
                         if (item.done) "✓" else "🛍",
                         item.name,
                         parts.joinToString("  ·  "),
@@ -266,16 +319,33 @@ object ShopLinks {
             }
         }
 
+        items.add(LuxItem(-1, "", "", "", 0, "자주 가는 쇼핑몰"))
+        for (i in mallList.indices) {
+            items.add(LuxItem(100 + i, "🏬", mallList[i].name, "눌러서 둘러보기", i % 3))
+        }
+        items.add(LuxItem(4, "⭐", "쇼핑몰 등록", "내가 쓰는 쇼핑몰 주소를 저장해요", 1))
+        if (mallList.isNotEmpty()) {
+            items.add(LuxItem(5, "🧹", "쇼핑몰 빼기", "목록에서 지워요", 2))
+        }
+
         a.showLuxMenu("🛒 ${m}월 ${d}일 쇼핑", items) { id ->
             when {
-                id == 0 -> addDialog(a, y, m, d)
-                id == 1 -> searchDialog(a, y, m, d, true)
-                id == 2 -> searchDialog(a, y, m, d, false)
-                id == 3 -> purchasedDialog(a, y, m, d)
-                id == 4 -> timeDialog(a) { show(a, y, m, d) }
-                id >= 10 -> itemDialog(a, y, m, d, id - 10)
-                else -> {
+                id == 0 -> {
+                    val u = clipboardUrl(a)
+                    if (u.isEmpty()) {
+                        Toast.makeText(a, "복사한 링크가 없어요", Toast.LENGTH_SHORT).show()
+                        show(a, y, m, d)
+                    } else {
+                        addDialog(a, y, m, d, u)
+                    }
                 }
+                id == 1 -> addDialog(a, y, m, d, "")
+                id == 2 -> purchasedDialog(a, y, m, d)
+                id == 3 -> timeDialog(a) { show(a, y, m, d) }
+                id == 4 -> addMallDialog(a, y, m, d)
+                id == 5 -> removeMallDialog(a, y, m, d)
+                id >= 1000 -> itemDialog(a, y, m, d, id - 1000)
+                id >= 100 -> mallList.getOrNull(id - 100)?.let { openUrl(a, it.url) }
             }
         }
     }
@@ -288,50 +358,73 @@ object ShopLinks {
         return e
     }
 
-    private fun addDialog(a: MainActivity, y: Int, m: Int, d: Int) {
+    private fun form(a: MainActivity, vararg views: TextView): LinearLayout {
         val box = LinearLayout(a)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(a.dp(20), a.dp(10), a.dp(20), 0)
+        views.forEach { box.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        return box
+    }
+
+    private fun addMallDialog(a: MainActivity, y: Int, m: Int, d: Int) {
+        val name = field(a, "쇼핑몰 이름", false)
+        val url = field(a, "쇼핑몰 주소", false)
+        url.setText(clipboardUrl(a))
+        AlertDialog.Builder(a)
+            .setTitle("쇼핑몰 등록")
+            .setView(form(a, name, url))
+            .setPositiveButton("저장") { _, _ ->
+                val n = name.text.toString().trim()
+                val u = findUrl(url.text.toString())
+                if (n.isEmpty() || u.isEmpty()) {
+                    Toast.makeText(a, "이름과 주소를 확인해 주세요", Toast.LENGTH_SHORT).show()
+                } else {
+                    val list = malls(a)
+                    list.add(Mall(n, u))
+                    saveMalls(a, list)
+                }
+                show(a, y, m, d)
+            }
+            .setNegativeButton("취소") { _, _ -> show(a, y, m, d) }
+            .show()
+    }
+
+    private fun removeMallDialog(a: MainActivity, y: Int, m: Int, d: Int) {
+        val list = malls(a)
+        AlertDialog.Builder(a)
+            .setTitle("뺄 쇼핑몰을 고르세요")
+            .setItems(list.map { it.name }.toTypedArray()) { _, i ->
+                list.removeAt(i)
+                saveMalls(a, list)
+                show(a, y, m, d)
+            }
+            .setNegativeButton("취소") { _, _ -> show(a, y, m, d) }
+            .show()
+    }
+
+    private fun addDialog(a: MainActivity, y: Int, m: Int, d: Int, link: String) {
         val name = field(a, "품목 이름 (예: 물티슈)", false)
-        val url = field(a, "상품 링크 (비우면 네이버쇼핑 검색)", false)
-        val price = field(a, "목표 금액 (원, 선택)", true)
-        box.addView(name)
-        box.addView(url)
-        box.addView(price)
+        val url = field(a, "상품 링크 (비우면 쇼핑 검색)", false)
+        url.setText(link)
+        val price = field(a, "목표 금액 (선택)", true)
 
         AlertDialog.Builder(a)
             .setTitle("품목 추가")
-            .setView(box)
+            .setView(form(a, name, url, price))
             .setPositiveButton("저장") { _, _ ->
                 val n = name.text.toString().trim()
-                if (n.isEmpty()) {
-                    Toast.makeText(a, "품목 이름을 입력해 주세요", Toast.LENGTH_SHORT).show()
+                val typed = url.text.toString().trim()
+                val u = if (typed.isEmpty()) searchUrl(n) else findUrl(typed)
+                if (n.isEmpty() || u.isEmpty()) {
+                    Toast.makeText(a, "이름과 링크를 확인해 주세요", Toast.LENGTH_SHORT).show()
                 } else {
-                    var u = url.text.toString().trim()
-                    if (u.isEmpty()) u = searchUrl(false, n)
                     val p = price.text.toString().trim().toLongOrNull() ?: 0L
                     val list = load(a, y, m, d)
                     list.add(Item(n, u, p, false))
                     save(a, y, m, d, list)
                     Toast.makeText(a, "저장했어요", Toast.LENGTH_SHORT).show()
-                    show(a, y, m, d)
                 }
-            }
-            .setNegativeButton("취소", null)
-            .show()
-    }
-
-    private fun searchDialog(a: MainActivity, y: Int, m: Int, d: Int, coupang: Boolean) {
-        val word = field(a, "찾을 품목", false)
-        val box = LinearLayout(a)
-        box.setPadding(a.dp(20), a.dp(10), a.dp(20), 0)
-        box.addView(word, LinearLayout.LayoutParams(-1, -2))
-        AlertDialog.Builder(a)
-            .setTitle(if (coupang) "쿠팡에서 찾기" else "네이버쇼핑에서 찾기")
-            .setView(box)
-            .setPositiveButton("열기") { _, _ ->
-                val w = word.text.toString().trim()
-                if (w.isNotEmpty()) openUrl(a, searchUrl(coupang, w), w, y, m, d)
+                show(a, y, m, d)
             }
             .setNegativeButton("취소") { _, _ -> show(a, y, m, d) }
             .show()
@@ -340,19 +433,16 @@ object ShopLinks {
     // 앱 밖에서 산 물건: 이름만 넣고 도착일을 고르면 끝
     private fun purchasedDialog(a: MainActivity, y: Int, m: Int, d: Int) {
         val name = field(a, "산 물건 이름 (예: 물티슈)", false)
-        val box = LinearLayout(a)
-        box.setPadding(a.dp(20), a.dp(10), a.dp(20), 0)
-        box.addView(name, LinearLayout.LayoutParams(-1, -2))
         AlertDialog.Builder(a)
             .setTitle("📦 산 물건 도착 알림")
-            .setView(box)
+            .setView(form(a, name))
             .setPositiveButton("도착일 고르기") { _, _ ->
                 val n = name.text.toString().trim()
                 if (n.isEmpty()) {
                     Toast.makeText(a, "물건 이름을 입력해 주세요", Toast.LENGTH_SHORT).show()
                 } else {
                     val list = load(a, y, m, d)
-                    list.add(Item(n, searchUrl(false, n), 0L, false))
+                    list.add(Item(n, searchUrl(n), 0L, false))
                     save(a, y, m, d, list)
                     arrivalDialog(a, y, m, d, list.size - 1, true)
                 }
@@ -361,7 +451,6 @@ object ShopLinks {
             .show()
     }
 
-    // 품목을 눌렀을 때 (금빛 카드 버튼)
     private fun itemDialog(a: MainActivity, y: Int, m: Int, d: Int, index: Int) {
         val list = load(a, y, m, d)
         if (index !in list.indices) return
@@ -384,19 +473,20 @@ object ShopLinks {
                 openUrl(a, item.url, item.name, y, m, d)
             } else if (id == 1) {
                 arrivalDialog(a, y, m, d, index, true)
-            } else if (id == 2) {
-                removeArrivalEvent(a, item)
-                list[index] = Item(item.name, item.url, item.price, false)
-                save(a, y, m, d, list)
-                WidgetProvider.refresh(a)
-                Toast.makeText(a, "구매 전으로 되돌렸어요", Toast.LENGTH_SHORT).show()
-                show(a, y, m, d)
             } else {
                 removeArrivalEvent(a, item)
-                list.removeAt(index)
+                if (id == 2) {
+                    list[index] = Item(item.name, item.url, item.price, false)
+                } else {
+                    list.removeAt(index)
+                }
                 save(a, y, m, d, list)
                 WidgetProvider.refresh(a)
-                Toast.makeText(a, "삭제했어요", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    a,
+                    if (id == 2) "구매 전으로 되돌렸어요" else "삭제했어요",
+                    Toast.LENGTH_SHORT
+                ).show()
                 show(a, y, m, d)
             }
         }
@@ -428,27 +518,17 @@ object ShopLinks {
         }
 
         a.showLuxMenu("📦 ${item.name} 도착일", items, "닫기", onCloseBack) { id ->
+            val c = Calendar.getInstance()
+            c.add(Calendar.DAY_OF_MONTH, if (id == 4) 2 else id)
+            val cy = c.get(Calendar.YEAR)
+            val cm = c.get(Calendar.MONTH) + 1
+            val cd = c.get(Calendar.DAY_OF_MONTH)
             if (id == 4) {
-                val n = Calendar.getInstance()
-                n.add(Calendar.DAY_OF_MONTH, 2)
-                a.showScrollDateDialog(
-                    "도착 예정일",
-                    n.get(Calendar.YEAR),
-                    n.get(Calendar.MONTH) + 1,
-                    n.get(Calendar.DAY_OF_MONTH)
-                ) { yy, mm, dd ->
+                a.showScrollDateDialog("도착 예정일", cy, cm, cd) { yy, mm, dd ->
                     applyArrival(a, y, m, d, index, yy, mm, dd, reopen)
                 }
             } else {
-                val c = Calendar.getInstance()
-                c.add(Calendar.DAY_OF_MONTH, id)
-                applyArrival(
-                    a, y, m, d, index,
-                    c.get(Calendar.YEAR),
-                    c.get(Calendar.MONTH) + 1,
-                    c.get(Calendar.DAY_OF_MONTH),
-                    reopen
-                )
+                applyArrival(a, y, m, d, index, cy, cm, cd, reopen)
             }
         }
     }
@@ -476,7 +556,6 @@ object ShopLinks {
         val title = "📦 " + old.name.replace("|", " ") + " 도착 예정"
         val raw = "$h|$mi|$title|0"
 
-        // 도착일 일정으로 등록 (달력 점·위젯·완료/미루기가 그대로 동작해요)
         val events = Scheduler.loadEvents(a, ty, tm, td).toMutableList()
         events.add(raw)
         Scheduler.saveEvents(a, ty, tm, td, events)
