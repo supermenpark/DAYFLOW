@@ -346,6 +346,8 @@ object ShopLinks {
                 id == 5 -> removeMallDialog(a, y, m, d)
                 id >= 1000 -> itemDialog(a, y, m, d, id - 1000)
                 id >= 100 -> mallList.getOrNull(id - 100)?.let { openUrl(a, it.url) }
+                else -> {
+                }
             }
         }
     }
