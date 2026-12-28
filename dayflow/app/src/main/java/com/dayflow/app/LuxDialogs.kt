@@ -229,3 +229,79 @@ internal fun MainActivity.pickWeatherRegion() {
         show(0)
     }
 }
+
+// 일정·메모 검색
+internal fun MainActivity.showSearchDialog() {
+    val input = luxInput("검색할 단어 (일정·메모)")
+    input.setSingleLine(true)
+
+    showLuxDialog("일정·메모 검색", input, "검색", "🔍") {
+        val q = input.text.toString().trim()
+        if (q.isEmpty()) {
+            Toast.makeText(this, "검색어를 입력해 주세요", Toast.LENGTH_SHORT).show()
+        } else {
+            runSearch(q)
+        }
+    }
+}
+
+// 오늘 기준 앞뒤 1년 범위에서 일정과 메모를 찾음
+internal fun MainActivity.runSearch(q: String) {
+    val hits = ArrayList<SearchHit>()
+    val c = Calendar.getInstance()
+    c.add(Calendar.DAY_OF_MONTH, -365)
+
+    for (i in 0..730) {
+        val y = c.get(Calendar.YEAR)
+        val m = c.get(Calendar.MONTH) + 1
+        val d = c.get(Calendar.DAY_OF_MONTH)
+
+        for (raw in Scheduler.loadEvents(this, y, m, d)) {
+            val t = eventText(raw)
+            if (t.contains(q, true)) hits.add(SearchHit(y, m, d, "📌 $t"))
+        }
+        val memo = Scheduler.getMemo(this, y, m, d)
+        if (memo.isNotBlank() && memo.contains(q, true)) {
+            val line = memo.lines().firstOrNull { it.contains(q, true) } ?: memo
+            hits.add(SearchHit(y, m, d, "📝 " + line.trim().take(30)))
+        }
+        if (hits.size >= 60) break
+        c.add(Calendar.DAY_OF_MONTH, 1)
+    }
+
+    if (hits.isEmpty()) {
+        Toast.makeText(this, "'$q' 검색 결과가 없어요", Toast.LENGTH_SHORT).show()
+        return
+    }
+
+    val items = hits.mapIndexed { i, h ->
+        val parts = splitIcon(h.text)
+        LuxItem(
+            i,
+            parts.first,
+            parts.second,
+            "${h.y}.${h.m}.${h.d} (${weekdayKo(h.y, h.m, h.d)})",
+            i % 3
+        )
+    }
+
+    showLuxMenu("🔍 검색 결과 ${hits.size}건", items) { which ->
+        val h = hits[which]
+        openNestedDay(h.y, h.m, h.d, null, null)
+    }
+}
+
+// 날짜 화면의 메모 입력 팝업
+internal fun MainActivity.editMemoDialog(y: Int, m: Int, d: Int) {
+    val input = luxInput("메모를 입력하세요")
+    input.setText(Scheduler.getMemo(this, y, m, d))
+    input.minLines = 6
+    input.gravity = Gravity.TOP or Gravity.START
+
+    showLuxDialog("${m}월 ${d}일 메모", input, "저장", "📝") {
+        Scheduler.setMemo(this, y, m, d, input.text.toString().trim())
+        WidgetProvider.refresh(this)
+        Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
+        show(0)
+    }
+}
