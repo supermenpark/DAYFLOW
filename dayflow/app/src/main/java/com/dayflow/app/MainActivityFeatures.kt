@@ -458,27 +458,7 @@ internal fun MainActivity.fillReport() {
 // ───────── 날짜 메모 편집 · 공유 ─────────
 
 internal fun MainActivity.editMemoDialog(y: Int, m: Int, d: Int) {
-    val input = EditText(this)
-    input.setText(Scheduler.getMemo(this, y, m, d))
-    input.minLines = 6
-    input.gravity = Gravity.TOP or Gravity.START
-    input.hint = "메모를 입력하세요"
-    val container = FrameLayout(this)
-    container.setPadding(dp(20), dp(8), dp(20), 0)
-    container.addView(input, FrameLayout.LayoutParams(-1, -2))
 
-    AlertDialog.Builder(this)
-        .setTitle("${m}월 ${d}일 메모")
-        .setView(container)
-        .setPositiveButton("저장") { _, _ ->
-            Scheduler.setMemo(this, y, m, d, input.text.toString().trim())
-            WidgetProvider.refresh(this)
-            Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
-            show(0)
-        }
-        .setNegativeButton("취소", null)
-        .show()
-}
 
 internal fun MainActivity.shareDay(y: Int, m: Int, d: Int) {
     val sb = StringBuilder()
@@ -521,27 +501,7 @@ internal fun MainActivity.shareDay(y: Int, m: Int, d: Int) {
 // ───────── 일정·메모 검색 ─────────
 
 internal fun MainActivity.showSearchDialog() {
-    val input = EditText(this)
-    input.hint = "검색할 단어 (일정·메모)"
-    input.setSingleLine(true)
-    val container = FrameLayout(this)
-    container.setPadding(dp(20), dp(8), dp(20), 0)
-    container.addView(input, FrameLayout.LayoutParams(-1, -2))
 
-    AlertDialog.Builder(this)
-        .setTitle("🔍 일정·메모 검색")
-        .setView(container)
-        .setPositiveButton("검색") { _, _ ->
-            val q = input.text.toString().trim()
-            if (q.isEmpty()) {
-                Toast.makeText(this, "검색어를 입력해 주세요", Toast.LENGTH_SHORT).show()
-            } else {
-                runSearch(q)
-            }
-        }
-        .setNegativeButton("취소", null)
-        .show()
-}
 
 // 오늘 기준 앞뒤 1년 범위에서 일정과 메모를 찾음
 internal fun MainActivity.runSearch(q: String) {
