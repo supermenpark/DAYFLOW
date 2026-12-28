@@ -44,3 +44,4 @@ class ShareActivity : Activity() {
         finish()
     }
 }
+
