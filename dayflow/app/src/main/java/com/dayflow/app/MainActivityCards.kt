@@ -180,8 +180,8 @@ internal fun MainActivity.fortuneHeroCard(): View {
         if (Fortune.label.isEmpty()) {
             msg = msg + "\n\n날짜 → MY 메뉴에서 생일을 넣으면 띠·별자리 운세로 바뀌어요"
         }
-        AlertDialog.Builder(this)
-            .setTitle("🔮 오늘의 운세 (재미용)")
+        LuxAlert.Builder(this)
+            .setTitle("오늘의 운세 (재미용)")
             .setMessage(msg)
             .setPositiveButton("확인", null)
             .show()
