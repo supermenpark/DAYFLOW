@@ -34,6 +34,20 @@
             </intent-filter>
         </activity>
 
+        <!-- 다른 앱에서 '공유 → DAYFLOW'로 링크 받기 -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".DayActivity"
             android:exported="false" />
