@@ -60,6 +60,11 @@ object ShopLinks {
 
     private var pending: Pending? = null
 
+    // DAYFLOW에서 쇼핑몰을 둘러보러 나간 기록 (돌아와서 복사한 링크를 확인해요)
+    private class Browse(val y: Int, val m: Int, val d: Int, val before: String, val at: Long)
+
+    private var browsing: Browse? = null
+
     private fun prefs(c: Context) = c.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
     private fun key(y: Int, m: Int, d: Int) = "$y-$m-$d"
@@ -195,6 +200,7 @@ object ShopLinks {
         m: Int = 0,
         d: Int = 0
     ) {
+        browsing = null
         try {
             val u = if (url.startsWith("http", true)) url else "https://$url"
             if (name.isNotEmpty()) {
@@ -209,6 +215,13 @@ object ShopLinks {
 
     // 앱으로 돌아왔을 때 호출 (MainActivity.onResume)
     fun checkReturn(a: MainActivity) {
+        val b = browsing
+        if (b != null) {
+            browsing = null
+            // 화면이 완전히 돌아온 뒤에야 복사한 글을 읽을 수 있어요
+            a.window.decorView.postDelayed({ askCopied(a, b) }, 500L)
+            return
+        }
         val p = pending ?: return
         pending = null
 
@@ -236,6 +249,63 @@ object ShopLinks {
             index = list.size - 1
         }
         arrivalDialog(a, p.y, p.m, p.d, index, false)
+    }
+
+    private fun askCopied(a: MainActivity, b: Browse) {
+        if (a.isFinishing || a.isDestroyed) return
+        if (SystemClock.elapsedRealtime() - b.at > 6L * 60L * 60L * 1000L) return
+        val u = clipboardUrl(a)
+        if (u.isEmpty() || u == b.before) return
+        addDialog(a, b.y, b.m, b.d, u, clipboardName(a, u), false)
+    }
+
+    // 링크와 함께 복사된 글이 있으면 품목 이름으로 미리 넣어요
+    private fun clipboardName(c: Context, url: String): String {
+        val cm = c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip ?: return ""
+        if (clip.itemCount == 0) return ""
+        return clip.getItemAt(0).coerceToText(c).toString()
+            .replace(url, "").trim()
+            .lineSequence().firstOrNull().orEmpty().take(40)
+    }
+
+    // ───────── 다시 담기 ─────────
+
+    // 모든 날짜의 품목을 모아, 자주 담은 순서로 20개까지
+    private fun history(c: Context): List<Item> {
+        val all = mutableListOf<Item>()
+        for (k in prefs(c).all.keys) {
+            val p = k.split("-").mapNotNull { it.toIntOrNull() }
+            if (p.size == 3) all.addAll(load(c, p[0], p[1], p[2]))
+        }
+        return all.groupBy { it.name to it.url }.values
+            .sortedByDescending { it.size }
+            .take(20)
+            .map { it.last() }
+    }
+
+    private fun againDialog(a: MainActivity, y: Int, m: Int, d: Int) {
+        val past = history(a)
+        if (past.isEmpty()) {
+            Toast.makeText(a, "아직 저장한 품목이 없어요", Toast.LENGTH_SHORT).show()
+            show(a, y, m, d)
+            return
+        }
+        val items = ArrayList<LuxItem>()
+        for (i in past.indices) {
+            items.add(LuxItem(i, "🔁", past[i].name, "눌러서 ${m}월 ${d}일에 담기", i % 3))
+        }
+        val back: () -> Unit = { show(a, y, m, d) }
+        a.showLuxMenu("🔁 다시 담기", items, "닫기", back) { i ->
+            past.getOrNull(i)?.let {
+                val list = load(a, y, m, d)
+                list.add(Item(it.name, it.url, it.price))
+                save(a, y, m, d, list)
+                WidgetProvider.refresh(a)
+                Toast.makeText(a, "담았어요", Toast.LENGTH_SHORT).show()
+            }
+            show(a, y, m, d)
+        }
     }
 
     // ───────── 도착 알림 시각 ─────────
@@ -298,6 +368,8 @@ object ShopLinks {
             )
         )
 
+        items.add(LuxItem(6, "🔁", "자주 사는 물건 다시 담기", "저장했던 품목을 한 번에 담아요", 1))
+
         if (list.isNotEmpty()) {
             items.add(LuxItem(-1, "", "", "", 0, "내 품목 ${list.size}개"))
             for (i in list.indices) {
@@ -343,8 +415,13 @@ object ShopLinks {
                 id == 3 -> timeDialog(a) { show(a, y, m, d) }
                 id == 4 -> addMallDialog(a, y, m, d)
                 id == 5 -> removeMallDialog(a, y, m, d)
+                id == 6 -> againDialog(a, y, m, d)
                 id >= 1000 -> itemDialog(a, y, m, d, id - 1000)
-                id >= 100 -> mallList.getOrNull(id - 100)?.let { openUrl(a, it.url) }
+                id >= 100 -> mallList.getOrNull(id - 100)?.let {
+                    val before = clipboardUrl(a)
+                    openUrl(a, it.url)
+                    browsing = Browse(y, m, d, before, SystemClock.elapsedRealtime())
+                }
                 else -> {
                 }
             }
@@ -450,13 +527,23 @@ object ShopLinks {
         }
     }
 
-    private fun addDialog(a: MainActivity, y: Int, m: Int, d: Int, link: String) {
+    private fun addDialog(
+        a: MainActivity,
+        y: Int,
+        m: Int,
+        d: Int,
+        link: String,
+        guess: String = "",
+        reopen: Boolean = true
+    ) {
         val name = field(a, "품목 이름 (예: 물티슈)", false)
+        name.setText(guess)
         val url = field(a, "상품 링크 (비우면 쇼핑 검색)", false)
         url.setText(link)
         val price = field(a, "목표 금액 (선택)", true)
 
-        luxDialog(a, "➕ 품목 추가", listOf(name, url, price), "저장", "취소", { show(a, y, m, d) }) {
+        luxDialog(a, if (reopen) "➕ 품목 추가" else "📋 복사한 링크를 담을까요?",
+            listOf(name, url, price), "저장", "취소", { if (reopen) show(a, y, m, d) }) {
             val n = name.text.toString().trim()
             val typed = url.text.toString().trim()
             val u = if (typed.isEmpty()) searchUrl(n) else findUrl(typed)
@@ -469,7 +556,7 @@ object ShopLinks {
                 save(a, y, m, d, list)
                 Toast.makeText(a, "저장했어요", Toast.LENGTH_SHORT).show()
             }
-            show(a, y, m, d)
+            if (reopen) show(a, y, m, d)
         }
     }
 
