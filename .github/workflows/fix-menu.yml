@@ -1,0 +1,38 @@
+name: 달력 메뉴 수정
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: MainActivity.kt 고치기
+        run: |
+          python3 - <<'EOF'
+          p = "app/src/main/java/com/dayflow/app/MainActivity.kt"
+          s = open(p, encoding="utf-8").read()
+          changes = [
+              ("label(icons[idx], 19f, false)", "label(icons[idx], 16f, false)"),
+              ("label(names[idx], 11f, true)", "label(names[idx], 10f, true)"),
+              ("LayoutParams(0, dp(56), 1f)", "LayoutParams(0, dp(46), 1f)"),
+              ("navBox.setPadding(dp(6), dp(6), dp(6), dp(6))",
+               "navBox.setPadding(dp(4), dp(4), dp(4), dp(4))"),
+              ("LayoutParams(-1, dp(250)))", "LayoutParams(-1, dp(225)))"),
+              ("weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(74), 1f))",
+               "val cellH = if (startOffset + daysInMonth > 35) 56 else 66\n"
+               "                weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(cellH), 1f))"),
+          ]
+          for old, new in changes:
+              if s.count(old) != 1:
+                  raise SystemExit("찾지 못한 줄: " + old)
+              s = s.replace(old, new)
+          open(p, "w", encoding="utf-8").write(s)
+          EOF
+      - name: 저장
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git commit -am "달력 날짜가 메뉴에 가리는 문제 수정"
+          git push
