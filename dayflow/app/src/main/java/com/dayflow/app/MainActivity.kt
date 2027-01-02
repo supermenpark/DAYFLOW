@@ -1508,6 +1508,7 @@ class MainActivity : Activity() {
         return g
     }
 
+    
     internal fun drawMonth() {
         if (!::gridBox.isInitialized || !::monthTitle.isInitialized) return
         monthTitle.text = year.toString() + "년 " + month + "월"
@@ -1565,6 +1566,7 @@ class MainActivity : Activity() {
 
                 val numView = serif(cd.toString(), 20f, true, numColor)
                 numView.gravity = Gravity.CENTER
+                numView.includeFontPadding = false
                 val mood = if (inMonth) getMood(cy, cm, cd) else 0
                 if (mood in 1..5) {
                     val numRow = LinearLayout(this)
@@ -1577,6 +1579,17 @@ class MainActivity : Activity() {
                     cell.addView(numRow)
                 } else {
                     cell.addView(numView)
+                }
+
+                // 음력 (작게)
+                if (inMonth) {
+                    val full = lunarText(cy, cm, cd)
+                    if (full.endsWith("일")) {
+                        val short = full.removePrefix("음력 ").replace("월 ", ".").removeSuffix("일")
+                        val lunar = cellText(short, 8f, if (isToday) "#F7F1D2" else "#8A866A", false)
+                        lunar.includeFontPadding = false
+                        cell.addView(lunar)
+                    }
                 }
 
                 val tagText: String? = if (inMonth) {
@@ -1634,12 +1647,10 @@ class MainActivity : Activity() {
                     true
                 }
 
-                weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(74), 1f))
+                weekRow.addView(cell, LinearLayout.LayoutParams(0, dp(82), 1f))
                 day += 1
             }
             gridBox.addView(weekRow)
         }
-        
     }
 }
-
