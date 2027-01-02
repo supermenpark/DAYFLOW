@@ -17,16 +17,23 @@ import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
+import java.lang.ref.WeakReference
 
 object LocalMusic {
 
     const val REQ = 88
+    private const val PLAY = "▶"
+    private const val PAUSE = "❚❚"
 
     // 권한 허용 직후 이어서 실행할 동작
     var pending: (() -> Unit)? = null
 
     private var app: Context? = null
+    private var screen: WeakReference<View>? = null
     private var player: MediaPlayer? = null
     private var session: MediaSession? = null
     private var queue: List<Pair<String, String>> = emptyList() // 제목, 주소
@@ -113,6 +120,7 @@ object LocalMusic {
     fun play(c: Context, uri: String): Boolean {
         val context = c.applicationContext
         app = context
+        watch(c)
 
         if (player != null && queue.getOrNull(index)?.second == uri) {
             if (wantPlay) pause() else resume()
@@ -137,6 +145,35 @@ object LocalMusic {
         setup(context)
         start()
         return true
+    }
+
+    // ───────── 버튼 모양 바꾸기 ─────────
+
+    // 화면이 다시 그려질 때마다 버튼 모양을 맞춤
+    private fun watch(c: Context) {
+        val root = (c as? Activity)?.window?.decorView ?: return
+        if (screen?.get() === root) return
+        screen = WeakReference(root)
+        root.viewTreeObserver.addOnGlobalLayoutListener { paint(root) }
+    }
+
+    private fun paint(v: View) {
+        if (v !is ViewGroup) return
+        if (v.childCount >= 2) {
+            val column = v.getChildAt(0) as? ViewGroup
+            val button = v.getChildAt(1) as? TextView
+            val title = column?.getChildAt(0) as? TextView
+            if (button != null && title != null) {
+                val now = button.text.toString()
+                val name = title.text.toString()
+                if ((now == PLAY || now == PAUSE) && name.startsWith("🎵 ")) {
+                    val current = queue.getOrNull(index)?.first?.trim()
+                    val next = if (wantPlay && name.removePrefix("🎵 ") == current) PAUSE else PLAY
+                    if (now != next) button.text = next
+                }
+            }
+        }
+        for (i in 0 until v.childCount) paint(v.getChildAt(i))
     }
 
     private fun setup(c: Context) {
@@ -255,6 +292,7 @@ object LocalMusic {
     }
 
     private fun update() {
+        screen?.get()?.let { paint(it) }
         val state = if (wantPlay) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
         val position = if (ready) player?.currentPosition?.toLong() ?: 0L else 0L
         session?.setPlaybackState(
